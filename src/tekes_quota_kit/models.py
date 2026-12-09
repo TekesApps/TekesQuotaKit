@@ -517,3 +517,44 @@ class DefaultInitializationPackage(Base):
         ForeignKeyConstraint(["initialization_id"], ["tq_default_initializations.id"]),
         ForeignKeyConstraint(["assignment_id"], ["tq_assignments.id"]),
     )
+
+
+class AdminOidcBinding(Base):
+    __tablename__ = "tq_admin_oidc_bindings"
+
+    id: Mapped[int] = mapped_column(ID_TYPE, primary_key=True, autoincrement=True)
+    admin_user_id: Mapped[int] = mapped_column(ID_TYPE, unique=True)
+    # Fixed-width lookup preserves case-sensitive issuer/subject identity on all databases.
+    identity_key: Mapped[str] = mapped_column(String(64), unique=True)
+    issuer: Mapped[str] = mapped_column(String(512))
+    subject: Mapped[str] = mapped_column(String(255))
+    activated: Mapped[bool] = mapped_column(Boolean, default=False)
+    __table_args__ = (ForeignKeyConstraint(["admin_user_id"], ["tq_admin_users.id"]),)
+
+
+class AdminOidcSession(Base):
+    __tablename__ = "tq_admin_oidc_sessions"
+
+    id: Mapped[int] = mapped_column(ID_TYPE, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(ID_TYPE, unique=True)
+    sid_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    __table_args__ = (ForeignKeyConstraint(["session_id"], ["tq_admin_sessions.id"]),)
+
+
+class AdminOidcFlow(Base):
+    __tablename__ = "tq_admin_oidc_flows"
+
+    id: Mapped[int] = mapped_column(ID_TYPE, primary_key=True, autoincrement=True)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    browser_hash: Mapped[str] = mapped_column(String(64))
+    verifier: Mapped[str] = mapped_column(String(96))
+    nonce: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(UTC_DATETIME, index=True)
+
+
+class AdminOidcLogoutEvent(Base):
+    __tablename__ = "tq_admin_oidc_logout_events"
+
+    id: Mapped[int] = mapped_column(ID_TYPE, primary_key=True, autoincrement=True)
+    event_key: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(UTC_DATETIME, index=True)

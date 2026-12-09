@@ -21,7 +21,10 @@ classifiers = [
     "Topic :: Software Development :: Libraries",
 ]
 dependencies = [
+    "authlib>=1.6,<2",
     "fastapi>=0.117,<1",
+    "httpx>=0.28,<1",
+    "pyjwt[crypto]>=2.10,<3",
     # 1.2.1+ crashes on a cold caching_sha2_password full auth over non-TLS connections.
     "pymysql[rsa]>=1.1,<1.2.1",
     "sqlalchemy>=2.0,<3",

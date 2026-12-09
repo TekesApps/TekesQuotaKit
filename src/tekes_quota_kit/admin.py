@@ -807,7 +807,10 @@ def create_admin_router(kit: QuotaKit, accounts: AdminAccounts, authenticate) ->
 
     @router.get("/admin", response_class=HTMLResponse)
     def page() -> HTMLResponse:
-        return HTMLResponse(_asset("index.html"), headers={**NO_STORE, **PAGE_CSP})
+        html = _asset("index.html")
+        if accounts.oidc:
+            html = html.replace('<div id="root"', '<div data-oidc="enabled" id="root"')
+        return HTMLResponse(html, headers={**NO_STORE, **PAGE_CSP})
 
     @router.get("/admin/assets/{name}")
     def asset(name: str) -> Response:
@@ -879,10 +882,10 @@ def create_admin_router(kit: QuotaKit, accounts: AdminAccounts, authenticate) ->
     def operators() -> dict:
         return {"data": accounts.list()}
 
-    @router.post("/v1/admin/operators/{username}/revoke", dependencies=[Depends(security)])
-    def revoke(username: str) -> dict:
+    @router.post("/v1/admin/operators/{username}/revoke")
+    def revoke(username: str, operator: dict = Depends(security)) -> dict:  # noqa: B008
         try:
-            accounts.revoke(username)
+            accounts.revoke(username, actor=operator["username"])
         except AdminAccountError as exc:
             raise HTTPException(404, str(exc)) from exc
         return {"data": {"status": "revoked"}}

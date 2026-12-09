@@ -15,7 +15,20 @@ from .core import QuotaKit
 from .models import Base
 from .operator_bootstrap import bootstrap
 
-ADMIN_USER_ACTIONS = ["bootstrap", "add", "enroll", "passwd", "disable", "enable", "list", "check"]
+ADMIN_USER_ACTIONS = [
+    "bootstrap",
+    "add",
+    "enroll",
+    "passwd",
+    "disable",
+    "enable",
+    "list",
+    "check",
+    "bind-oidc",
+    "unbind-oidc",
+    "recover-local",
+    "revoke",
+]
 
 
 def _read_password(from_stdin: bool) -> str:
@@ -40,16 +53,21 @@ def _admin_user(kit: QuotaKit, args: argparse.Namespace) -> int:
         if created:
             print(f"Initial passwords written to {args.credentials_dir} for " + ", ".join(created))
         else:
-            print("All three role-named accounts already exist")
+            print("All three role accounts are provisioned")
         return 0
     if action == "check":
         accounts.check_roster()
-        print("All three operator roles have an active named account with a current password")
+        print(
+            "All three operator roles have an active named account with an available login method"
+        )
         return 0
     if action == "list":
         for user in accounts.list():
             last = user["last_login_at"].isoformat() + "Z" if user["last_login_at"] else "-"
-            print(f"{user['role']}\t{user['username']}\t{user['status']}\tlast login {last}")
+            print(
+                f"{user['role']}\t{user['username']}\t{user['status']}\tlast login {last}"
+                f"\tid {user['id']}\t{user['login_method']}"
+            )
         return 0
     if not args.username:
         raise AdminAccountError(f"admin-user {action} needs --username")
@@ -65,6 +83,14 @@ def _admin_user(kit: QuotaKit, args: argparse.Namespace) -> int:
             enroll_role=args.role if action == "enroll" else None,
         )
         print(f"Password changed for {args.username}; existing sessions were signed out")
+    elif action == "bind-oidc":
+        accounts.bind(args.username, args.subject)
+    elif action == "unbind-oidc":
+        accounts.remove_binding(args.username)
+    elif action == "recover-local":
+        accounts.remove_binding(args.username, _read_password(args.password_stdin))
+    elif action == "revoke":
+        accounts.revoke(args.username)
     elif action == "disable":
         accounts.set_status(args.username, "disabled")
         print(f"Disabled {args.username}; existing sessions were signed out")
@@ -89,6 +115,7 @@ def run() -> None:
     parser.add_argument("--limit", type=int, default=500, help="Maximum sessions per expiry run")
     parser.add_argument("--role", choices=ROLES, help="Role for add or legacy enrollment")
     parser.add_argument("--credentials-dir", type=Path, help="Private bootstrap handoff directory")
+    parser.add_argument("--subject", help="Verified external subject for bind-oidc")
     parser.add_argument("--username", help="admin-user: console account name")
     parser.add_argument(
         "--password-stdin",
@@ -119,6 +146,7 @@ def run() -> None:
     app = create_app(kit)
     uvicorn.run(
         app,
+        access_log=not bool(os.getenv("TEKES_QUOTA_OIDC_ISSUER")),
         host=os.getenv("TEKES_QUOTA_HOST", "127.0.0.1"),
         port=int(os.getenv("TEKES_QUOTA_PORT", "9460")),
     )

@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from . import __version__
 from .admin import create_admin_router
 from .admin_auth import UNSAFE_METHODS, AdminAccounts, require_admin_factory
+from .admin_oidc import oidc_router
 from .core import (
     DEFAULT_CATALOG_ROLE,
     DEFAULT_INIT_ROLE,
@@ -231,6 +232,8 @@ def create_app(kit: QuotaKit) -> FastAPI:
     @app.middleware("http")
     async def audit_admin_changes(request, call_next):
         response = await call_next(request)
+        if request.url.path.endswith(("/v1/admin/oidc/callback", "/v1/admin/oidc/login")):
+            response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
         actor = getattr(request.state, "operator_name", None)
         if actor and request.method in UNSAFE_METHODS:
             route = request.scope["route"].path
@@ -727,5 +730,6 @@ def create_app(kit: QuotaKit) -> FastAPI:
         failed = sum(1 for r in results if not r["ok"])
         return {"total": len(results), "failed": failed, "results": results}
 
+    app.include_router(oidc_router(accounts))
     app.include_router(create_admin_router(kit, accounts, admin))
     return app

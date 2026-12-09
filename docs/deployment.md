@@ -328,6 +328,8 @@ Existing numeric IDs keep working: old clients sending `42` reach the same user 
 
 Rollback to 0.10.x is possible only until the first non-numeric `subject_id` is written. Keep the same ID for the same person: switching ID scheme (for example from user table `id` to OpenID) creates a different user whose quota is not merged.
 
+For federated operator setup, migration and recovery, follow [Optional OpenID Connect](operator-security.md#optional-openid-connect).
+
 ### Backups
 
 All state is in the `tq_` tables (15 as of 0.4.0, including the console accounts and the business system registry). Do not hard-code the table list: new versions add tables, and a stale list silently drops them from the backup.
