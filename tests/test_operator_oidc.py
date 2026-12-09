@@ -133,6 +133,7 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch, central):
             ("ROLES_CLAIM", "access_roles"),
             ("GROUPS_CLAIM", "sites"),
             ("REQUIRED_GROUP", "quota-operators"),
+            ("REQUIRED_ORG", "org-a"),
         ]:
             monkeypatch.setenv("TEKES_QUOTA_OIDC_" + name, value)
     accounts = AdminAccounts(env.kit)
@@ -181,6 +182,8 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch, central):
             == auth_request["code_challenge"][0]
         )
         grant = {"access_roles": ["auditor"], "sites": ["quota-operators"]}
+        if central and form["code"][0] != "missing-org":
+            grant["org"] = "org-a"
         changes = {
             "denied": {"sub": "unassigned"},
             "system": {"access_roles": ["other-role", "system_admin"]},
@@ -188,6 +191,8 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch, central):
             "conflict": {"access_roles": ["auditor", "security_admin"]},
             "unknown": {"access_roles": ["other-role"]},
             "other-site": {"sites": ["other-site"]},
+            "other-org": {"org": "org-b"},
+            "malformed-org": {"org": ["org-a"]},
             "malformed-role": {"access_roles": "auditor"},
             "malformed-group": {"sites": ["quota-operators", {}]},
             "missing-role": {"access_roles": None},
@@ -279,6 +284,9 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch, central):
                 assert accounts.session_user(changed)["username"] == "case"
                 two = changed
             for code in [
+                "missing-org",
+                "other-org",
+                "malformed-org",
                 "other-site",
                 "conflict",
                 "unknown",
@@ -335,7 +343,8 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch, central):
             assert access(accounts.login("case", "Local!Recovery984")) == [403, 403, 200]
 
 
-def test_enabling_or_changing_site_policy_requires_fresh_grant(env, monkeypatch):
+@pytest.mark.parametrize("changed_setting", ["REQUIRED_GROUP", "REQUIRED_ORG"])
+def test_enabling_or_changing_policy_requires_fresh_grant(env, monkeypatch, changed_setting):
     env.create("holder", PASSWORD, "system_admin")
     env.bind("holder", "person")
     legacy = env.federated_login(ISSUER, "person", None)
@@ -344,16 +353,19 @@ def test_enabling_or_changing_site_policy_requires_fresh_grant(env, monkeypatch)
         AdminAccounts(env.kit)
     monkeypatch.setenv("TEKES_QUOTA_OIDC_GROUPS_CLAIM", "groups")
     monkeypatch.setenv("TEKES_QUOTA_OIDC_REQUIRED_GROUP", "site-a")
+    with pytest.raises(ValueError, match="grant policy"):
+        AdminAccounts(env.kit)
+    monkeypatch.setenv("TEKES_QUOTA_OIDC_REQUIRED_ORG", "org-a")
     site_a = AdminAccounts(env.kit)
     assert site_a.session_user(legacy) is None
-    claims = {"roles": ["auditor"], "groups": ["site-a"]}
+    claims = {"org": "org-a", "roles": ["auditor"], "groups": ["site-a"]}
     admitted = site_a.federated_login(ISSUER, "person", None, claims)
     assert site_a.session_user(admitted)["role"] == "auditor"
     assert env.session_user(legacy) is None and env.session_user(admitted) is None
     with pytest.raises(AdminAccountError) as incomplete:
         site_a.check_roster()
     assert "system_admin" in str(incomplete.value) and "auditor" not in str(incomplete.value)
-    monkeypatch.setenv("TEKES_QUOTA_OIDC_REQUIRED_GROUP", "site-b")
+    monkeypatch.setenv("TEKES_QUOTA_OIDC_" + changed_setting, "other")
     site_b = AdminAccounts(env.kit)
     assert site_b.session_user(admitted) is None
     with pytest.raises(HTTPException) as denied:

@@ -30,6 +30,7 @@ class OidcConfig:
     roles_claim: str = ""
     groups_claim: str = ""
     required_group: str = ""
+    required_org: str = ""
 
     @property
     def grant_policy(self) -> str | None:
@@ -42,12 +43,15 @@ class OidcConfig:
                         self.roles_claim,
                         self.groups_claim,
                         self.required_group,
+                        self.required_org,
                     ]
                 ).encode()
             ).hexdigest()
         return None
 
     def operator_role(self, claims: dict, known_roles: tuple[str, ...]) -> str | None:
+        if claims.get("org") != self.required_org:
+            return None
         roles = claims.get(self.roles_claim)
         groups = claims.get(self.groups_claim)
         if not all(
@@ -66,11 +70,11 @@ class OidcConfig:
         values = [os.getenv("TEKES_QUOTA_OIDC_" + name, "") for name in keys]
         policy = [
             os.getenv("TEKES_QUOTA_OIDC_" + k, "")
-            for k in ("ROLES_CLAIM", "GROUPS_CLAIM", "REQUIRED_GROUP")
+            for k in ("ROLES_CLAIM", "GROUPS_CLAIM", "REQUIRED_GROUP", "REQUIRED_ORG")
         ]
         if any(policy) and (not all(s.strip() for s in policy) or policy[0] == policy[1]):
             raise ValueError(
-                "OIDC grant policy requires separate role/group claims and a site group"
+                "OIDC grant policy requires distinct role/group claims, site group and organization"
             )
         if not any(values + policy):
             return None
