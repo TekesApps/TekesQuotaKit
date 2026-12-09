@@ -29,6 +29,7 @@ from .oidc_config import OidcConfig, https_url, identity_key
 
 FLOW_COOKIE = "tq_oidc_flow"
 FLOW_TTL = timedelta(minutes=5)
+CLOCK_SKEW = timedelta(seconds=5)
 EVENT = "http://schemas.openid.net/event/backchannel-logout"
 
 
@@ -77,6 +78,7 @@ class Provider:
             algorithms=["RS256"],
             audience=self.config.client_id,
             issuer=self.config.issuer,
+            leeway=CLOCK_SKEW,
             options={"require": ["iss", "aud", "iat", *required]},
         )
         return claims
@@ -233,7 +235,10 @@ def oidc_router(accounts: AdminAccounts) -> APIRouter:
             db.execute(delete(AdminOidcLogoutEvent).where(AdminOidcLogoutEvent.expires_at <= now))
             try:
                 with db.begin_nested():
-                    db.add(AdminOidcLogoutEvent(event_key=key, expires_at=now + FLOW_TTL))
+                    # An accepted iat may lead our clock by up to CLOCK_SKEW.
+                    db.add(
+                        AdminOidcLogoutEvent(event_key=key, expires_at=now + FLOW_TTL + CLOCK_SKEW)
+                    )
                     db.flush()
             except IntegrityError:
                 # A committed duplicate already revoked this event's sessions.

@@ -178,6 +178,8 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
             "other-client": {"aud": "other"},
             "other-issuer": {"iss": "https://other.example"},
             "expired": {"exp": 5},
+            "future": {"iat": int(time.time()) + 30},
+            "one": {"iat": int(time.time()) + 1},
         }.get(form["code"][0], {})
         return httpx.Response(
             200,
@@ -225,6 +227,7 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
             ("other-client", 401),
             ("other-issuer", 401),
             ("expired", 401),
+            ("future", 401),
         ]:
             assert signin(code).status_code == status
         first = signin("one")
@@ -244,6 +247,8 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
             {"iss": "other"},
             {"aud": "other"},
             {"iat": 10},
+            {"iat": int(time.time()) + 30},
+            {"exp": int(time.time()) - 6},
             {"nonce": "n"},
             {"events": {}},
             {"sid": None},
@@ -255,5 +260,12 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
         assert accounts.session_user(two)
         fresh = signin("one").cookies[admin_auth.COOKIE]
         assert logout(event).is_success and accounts.session_user(fresh)
-        assert logout({"jti": "e2", "events": {admin_oidc.EVENT: {}}, "sub": "approved"}).is_success
+        # A provider leading by a fraction of a second can cross a NumericDate boundary.
+        disable = {
+            "jti": "e2",
+            "events": {admin_oidc.EVENT: {}},
+            "sub": "approved",
+            "iat": int(time.time()) + 1,
+        }
+        assert logout(disable).is_success
         assert not accounts.session_user(two) and not accounts.session_user(fresh)
