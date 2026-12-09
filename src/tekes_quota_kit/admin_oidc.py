@@ -186,7 +186,9 @@ def oidc_router(accounts: AdminAccounts) -> APIRouter:
         ):
             raise HTTPException(401, "Cannot verify provider sign-in") from None
         try:
-            token = accounts.federated_login(config.issuer, claims["sub"], claims.get("sid"))
+            token = accounts.federated_login(
+                config.issuer, claims["sub"], claims.get("sid"), claims
+            )
         except HTTPException as exc:
             accounts.record_request(
                 "oidc",

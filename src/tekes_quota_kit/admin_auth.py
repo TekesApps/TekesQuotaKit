@@ -11,13 +11,14 @@ import string
 from datetime import timedelta
 
 from fastapi import HTTPException, Request
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .core import QuotaKit, utc_now
 from .models import (
     AdminLoginAttempt,
     AdminOidcBinding,
+    AdminOidcGrant,
     AdminOidcSession,
     AdminOperation,
     AdminSession,
@@ -195,6 +196,12 @@ class AdminAccounts:
             if status == "disabled":
                 self._revoke_all(db, user.id)
 
+    def _federated_role(self):
+        policy = self.oidc.grant_policy if self.oidc else None
+        if policy:
+            return case((AdminOidcGrant.policy == policy, AdminOidcGrant.role))
+        return case((AdminOidcGrant.binding_id.is_(None), AdminUser.role))
+
     def list(self) -> list[dict]:
         with self.kit.sessions() as db:
             return [
@@ -205,13 +212,14 @@ class AdminAccounts:
                     ),
                     "username": u.username,
                     "status": u.status,
-                    "role": u.role,
+                    "role": effective_role if activated else u.role,
                     "created_at": u.created_at,
                     "last_login_at": u.last_login_at,
                 }
-                for u, activated in db.execute(
-                    select(AdminUser, AdminOidcBinding.activated)
+                for u, activated, effective_role in db.execute(
+                    select(AdminUser, AdminOidcBinding.activated, self._federated_role())
                     .outerjoin(AdminOidcBinding, AdminOidcBinding.admin_user_id == AdminUser.id)
+                    .outerjoin(AdminOidcGrant, AdminOidcGrant.binding_id == AdminOidcBinding.id)
                     .order_by(AdminUser.username)
                 )
             ]
@@ -256,10 +264,13 @@ class AdminAccounts:
                     raise AdminAccountError("Recovery requires an active switched operator")
                 self._replace_password(db, user, password)
                 operation = "recover local login"
+            db.execute(delete(AdminOidcGrant).where(AdminOidcGrant.binding_id == binding.id))
             db.delete(binding)
             self._record(db, f"host:{getpass.getuser()}", operation, username)
 
-    def federated_login(self, issuer: str, subject: str, sid: str | None) -> str:
+    def federated_login(
+        self, issuer: str, subject: str, sid: str | None, verified_claims: dict | None = None
+    ) -> str:
         now = utc_now()
         key = identity_key(issuer, subject)
         with self.kit.sessions.begin() as db:
@@ -292,6 +303,33 @@ class AdminAccounts:
                 or user.role not in ROLES
             ):
                 raise HTTPException(403, "Operator is not authorized")
+            policy = self.oidc.grant_policy if self.oidc else None
+            grant = db.scalar(
+                select(AdminOidcGrant)
+                .where(AdminOidcGrant.binding_id == binding.id)
+                .with_for_update()
+            )
+            if policy:
+                role = self.oidc.operator_role(verified_claims or {}, ROLES)
+                if role is None and not binding.activated:
+                    raise HTTPException(403, "Operator is not authorized")
+                if not grant or (grant.policy, grant.role) != (policy, role):
+                    if binding.activated:
+                        self._revoke_all(db, user.id)
+                    if not grant:
+                        grant = AdminOidcGrant(binding_id=binding.id)
+                        db.add(grant)
+                    grant.policy, grant.role = policy, role
+                    self._record(
+                        db, user.username, "OIDC role " + (role or "withdrawn"), user.username
+                    )
+                if role is None:
+                    # Keep revocations when a verified identity no longer has a valid site grant.
+                    db.commit()
+                    raise HTTPException(403, "Operator is not authorized")
+            elif grant:
+                self._revoke_all(db, user.id)
+                db.delete(grant)
             if not binding.activated:
                 self._revoke_all(db, user.id)
                 binding.activated = True
@@ -320,22 +358,24 @@ class AdminAccounts:
             rows = db.execute(
                 select(
                     AdminUser.role,
+                    self._federated_role(),
                     AdminUser.password_changed_at,
                     AdminUser.password_hash.startswith(BOOTSTRAP_HASH_PREFIX),
                     AdminOidcBinding.activated,
                     AdminOidcBinding.issuer,
                 )
                 .outerjoin(AdminOidcBinding, AdminOidcBinding.admin_user_id == AdminUser.id)
+                .outerjoin(AdminOidcGrant, AdminOidcGrant.binding_id == AdminOidcBinding.id)
                 .where(AdminUser.status == "active", AdminUser.role.in_(ROLES))
             ).all()
         now = utc_now()
         current = {
-            role
-            for role, changed, _, activated, issuer in rows
-            if (self.oidc and activated and issuer == self.oidc.issuer)
+            federated if activated else role
+            for role, federated, changed, _, activated, issuer in rows
+            if (self.oidc and activated and issuer == self.oidc.issuer and federated in ROLES)
             or (not activated and changed and changed > now - PASSWORD_AGE)
         }
-        pending = {role for role, _, temporary, _, _ in rows if temporary} - current
+        pending = {role for role, _, _, temporary, _, _ in rows if temporary} - current
         missing = set(ROLES) - current - pending
         problems = []
         if missing:
@@ -433,9 +473,19 @@ class AdminAccounts:
             return None
         with self.kit.sessions() as db:
             row = db.execute(
-                select(AdminUser.username, AdminUser.role, AdminSession.expires_at)
+                select(
+                    AdminUser.username,
+                    case(
+                        (AdminOidcSession.session_id.is_not(None), self._federated_role()),
+                        else_=AdminUser.role,
+                    ).label("role"),
+                    AdminSession.expires_at,
+                )
+                .select_from(AdminSession)
                 .join(AdminUser, AdminUser.id == AdminSession.admin_user_id)
                 .outerjoin(AdminOidcSession, AdminOidcSession.session_id == AdminSession.id)
+                .outerjoin(AdminOidcBinding, AdminOidcBinding.admin_user_id == AdminUser.id)
+                .outerjoin(AdminOidcGrant, AdminOidcGrant.binding_id == AdminOidcBinding.id)
                 .where(
                     AdminSession.token_hash == _token_hash(token),
                     AdminSession.revoked_at.is_(None),
@@ -448,7 +498,7 @@ class AdminAccounts:
                     ),
                 )
             ).first()
-        if row is None:
+        if row is None or row.role not in ROLES:
             return None
         return {
             "username": row.username,

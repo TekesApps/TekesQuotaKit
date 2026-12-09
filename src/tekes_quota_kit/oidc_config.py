@@ -27,12 +27,53 @@ class OidcConfig:
     client_secret: str = field(repr=False)
     public_base_url: str
 
+    roles_claim: str = ""
+    groups_claim: str = ""
+    required_group: str = ""
+
+    @property
+    def grant_policy(self) -> str | None:
+        if self.roles_claim:
+            return hashlib.sha256(
+                json.dumps(
+                    [
+                        self.issuer,
+                        self.client_id,
+                        self.roles_claim,
+                        self.groups_claim,
+                        self.required_group,
+                    ]
+                ).encode()
+            ).hexdigest()
+        return None
+
+    def operator_role(self, claims: dict, known_roles: tuple[str, ...]) -> str | None:
+        roles = claims.get(self.roles_claim)
+        groups = claims.get(self.groups_claim)
+        if not all(
+            isinstance(items, list) and all(isinstance(s, str) and s for s in items)
+            for items in (roles, groups)
+        ):
+            return None
+        recognized = [r for r in roles if r in known_roles]
+        if len(recognized) == 1 and self.required_group in groups:
+            return recognized[0]
+        return None
+
     @classmethod
     def from_env(cls):
         keys = ("ISSUER", "CLIENT_ID", "CLIENT_SECRET", "PUBLIC_BASE_URL")
         values = [os.getenv("TEKES_QUOTA_OIDC_" + name, "") for name in keys]
-        if not any(values):
+        policy = [
+            os.getenv("TEKES_QUOTA_OIDC_" + k, "")
+            for k in ("ROLES_CLAIM", "GROUPS_CLAIM", "REQUIRED_GROUP")
+        ]
+        if any(policy) and (not all(s.strip() for s in policy) or policy[0] == policy[1]):
+            raise ValueError(
+                "OIDC grant policy requires separate role/group claims and a site group"
+            )
+        if not any(values + policy):
             return None
         if not all(values) or not all(https_url(values[i]) for i in (0, 3)):
             raise ValueError("OIDC requires full client settings and HTTPS issuer/public base URLs")
-        return cls(*values[:3], values[3].rstrip("/"))
+        return cls(*values[:3], values[3].rstrip("/"), *policy)

@@ -380,6 +380,7 @@ def test_sqlite_upgrade_requires_named_enrollment_and_rejects_old_sessions(tmp_p
         )
         db.executescript(migration.read_text())
         db.executescript(migration.with_name("add_operator_oidc_sqlite.sql").read_text())
+        db.executescript(migration.with_name("add_operator_oidc_grants_sqlite.sql").read_text())
     kit = QuotaKit(f"sqlite:///{database}", TOKEN_SECRET)
     accounts = AdminAccounts(kit)
     client = TestClient(create_app(kit))
