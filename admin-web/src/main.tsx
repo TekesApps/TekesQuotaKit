@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ConfigProvider, Select } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { OperatorPanel } from './operator-panel';
-import { api, ApiError } from './api';
+import { api, ApiError, basePath } from './api';
 import type { Row, User } from './types';
 import { Sidebar, type NavigationGroup } from './sidebar';
 import { AssignmentsPage, BusinessPage, ClientsPage, DataPage, DefaultPlansPage, LevelsPage, LimitsPage, MembersPage, Overview, QuotasPage, ServicesPage, dataPages, type PageProps } from './pages';
@@ -32,7 +32,7 @@ function Login({ onLogin, initialError }: { onLogin: (user: User) => void; initi
   }
   return <main className="login">
     <section className="login-story"><div className="wordmark">✳ TekesQuotaKit <span>ADMIN</span></div><div><p className="eyebrow">SERVICE QUOTA OPERATIONS</p><h1>让每一次服务，<br/>有据可依。</h1><p>服务、配额、会员档位与接入凭据的统一管理工作台。</p></div><small>TekesQuotaKit 配额管理</small></section>
-    <section className="login-panel"><form onSubmit={submit}><div className="tag">管理人员入口</div><h2>登录工作台</h2><p className="muted">使用配额管理账号登录</p>{error && <p role="alert" className="error">{error}</p>}<label>账号<input name="username" required autoComplete="username" maxLength={100} /></label><label>密码<input name="password" type="password" required autoComplete="current-password" maxLength={128} /></label>{rotate && <label>新密码<input name="new_password" type="password" required autoComplete="new-password" minLength={12} maxLength={128} /><small>12 至 128 位，含大小写字母、数字和标点。避开账号名，与当前密码不同。</small></label>}<button type="button" className="ghost" onClick={() => setRotate(!rotate)}>{rotate ? '返回登录' : '更改密码'}</button><button className="primary" disabled={busy}>{busy ? '正在登录…' : (rotate ? '更改密码并登录' : '登录管理平台 →')}</button></form></section>
+    <section className="login-panel"><form onSubmit={submit}><div className="tag">管理人员入口</div><h2>登录工作台</h2><p className="muted">使用配额管理账号登录</p>{document.getElementById('root')?.dataset.oidc && <a href={`${basePath}/v1/admin/oidc/login`}>使用统一身份登录</a>}{error && <p role="alert" className="error">{error}</p>}<label>账号<input name="username" required autoComplete="username" maxLength={100} /></label><label>密码<input name="password" type="password" required autoComplete="current-password" maxLength={128} /></label>{rotate && <label>新密码<input name="new_password" type="password" required autoComplete="new-password" minLength={12} maxLength={128} /><small>12 至 128 位，含大小写字母、数字和标点。避开账号名，与当前密码不同。</small></label>}<button type="button" className="ghost" onClick={() => setRotate(!rotate)}>{rotate ? '返回登录' : '更改密码'}</button><button className="primary" disabled={busy}>{busy ? '正在登录…' : (rotate ? '更改密码并登录' : '登录管理平台 →')}</button></form></section>
   </main>;
 }
 
@@ -103,7 +103,7 @@ function App() {
   const props: PageProps = { tenant, revision, onChanged: changed, focus, onNavigate: go };
   const name = user.username;
   return <div className={`admin-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}><Sidebar groups={navigation} section={section} version={user.version} onCollapse={setSidebarCollapsed} onNavigate={key => go(key)} />
-    <div className="workspace"><header className="workspace-header"><span>配额管理 <span className="muted"> / {title}</span></span><div>{tenant && <TenantSwitch items={registered} value={tenant} onChange={changeTenant} />}<span className="avatar">{name.slice(0, 1).toUpperCase()}</span>{name}<button className="ghost" disabled={busy} onClick={() => void logout()}>退出</button></div></header>
+    <div className="workspace"><header className="workspace-header"><span>配额管理 <span className="muted"> / {title}</span></span><div>{tenant && <TenantSwitch items={registered} value={tenant} onChange={changeTenant} />}<span className="avatar">{name.slice(0, 1).toUpperCase()}</span>{name}<button className="ghost" disabled={busy} onClick={() => void logout()}>退出本系统</button></div></header>
       <main className="main"><div className="topbar"><div><p className="eyebrow">{tenant ? `BUSINESS · ${tenant}` : 'SETUP'}</p><h1>{title}</h1></div><button className="secondary" onClick={() => { setRevision(r => r + 1); setNotice(''); }}>刷新</button></div>
         {error && <div className="error-box" role="alert">{error}</div>}{notice && <p className="notice" role="status">{notice}</p>}
         {tenants === null ? <div className="loading">正在加载…</div> : !tenant ? <BusinessSetup

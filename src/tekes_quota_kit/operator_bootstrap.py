@@ -20,7 +20,7 @@ from .admin_auth import (
     validate_new_password,
 )
 from .core import utc_now
-from .models import AdminUser
+from .models import AdminOidcBinding, AdminUser
 
 
 def _temporary_password(role: str) -> str:
@@ -47,6 +47,14 @@ def bootstrap(accounts: AdminAccounts, directory: Path) -> list[str]:
                     f"Existing operator conflicts with role name {user.username}"
                 )
             existing.add(user.username)
+        # Losing provider configuration must not provision a replacement password holder.
+        existing.update(
+            db.scalars(
+                select(AdminUser.role)
+                .join(AdminOidcBinding, AdminOidcBinding.admin_user_id == AdminUser.id)
+                .where(AdminOidcBinding.activated.is_(True))
+            )
+        )
         missing = [role for role in ROLES if role not in existing]
         if not missing:
             return []

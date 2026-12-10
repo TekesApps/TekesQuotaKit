@@ -11,10 +11,19 @@ import string
 from datetime import timedelta
 
 from fastapi import HTTPException, Request
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 
 from .core import QuotaKit, utc_now
-from .models import AdminLoginAttempt, AdminOperation, AdminSession, AdminUser
+from .models import (
+    AdminLoginAttempt,
+    AdminOidcBinding,
+    AdminOidcSession,
+    AdminOperation,
+    AdminSession,
+    AdminUser,
+)
+from .oidc_config import OidcConfig, identity_key
 
 COOKIE = "tq_admin_session"
 SESSION_TTL = timedelta(hours=12)
@@ -84,6 +93,7 @@ def validate_new_password(username: str, password: str) -> None:
 class AdminAccounts:
     def __init__(self, kit: QuotaKit) -> None:
         self.kit = kit
+        self.oidc = OidcConfig.from_env()
 
     @staticmethod
     def _record(db, actor: str, operation: str, target: str, status: int = 200) -> None:
@@ -147,6 +157,8 @@ class AdminAccounts:
     def set_password(self, username: str, password: str, *, enroll_role: str | None = None) -> None:
         with self.kit.sessions.begin() as db:
             user = self._user(db, username)
+            if user.password_hash == "oidc$":
+                raise AdminAccountError("Federated operator requires explicit local recovery")
             if enroll_role is not None:
                 if enroll_role not in ROLES or user.role is not None:
                     raise AdminAccountError("Enrollment requires a legacy account and a valid role")
@@ -167,9 +179,10 @@ class AdminAccounts:
         user.password_changed_at = user.updated_at = utc_now()
         self._revoke_all(db, user.id)
 
-    def revoke(self, username: str) -> None:
+    def revoke(self, username: str, *, actor: str | None = None) -> None:
         with self.kit.sessions.begin() as db:
             self._revoke_all(db, self._user(db, username).id)
+            self._record(db, actor or f"host:{getpass.getuser()}", "revoke sessions", username)
 
     def set_status(self, username: str, status: str, *, actor: str | None = None) -> None:
         if status not in {"active", "disabled"}:
@@ -186,14 +199,121 @@ class AdminAccounts:
         with self.kit.sessions() as db:
             return [
                 {
+                    "id": u.id,
+                    "login_method": (
+                        "oidc" if activated else "prebound" if activated is False else "local"
+                    ),
                     "username": u.username,
                     "status": u.status,
                     "role": u.role,
                     "created_at": u.created_at,
                     "last_login_at": u.last_login_at,
                 }
-                for u in db.scalars(select(AdminUser).order_by(AdminUser.username))
+                for u, activated in db.execute(
+                    select(AdminUser, AdminOidcBinding.activated)
+                    .outerjoin(AdminOidcBinding, AdminOidcBinding.admin_user_id == AdminUser.id)
+                    .order_by(AdminUser.username)
+                )
             ]
+
+    def bind(self, username: str, subject: str) -> None:
+        if not self.oidc or not subject or len(subject) > 255:
+            raise AdminAccountError("A configured issuer and verified subject are required")
+        with self.kit.sessions.begin() as db:
+            user = self._user(db, username)
+            if user.role not in ROLES or user.status != "active":
+                raise AdminAccountError("Binding requires an active, enrolled operator")
+            db.add(
+                AdminOidcBinding(
+                    admin_user_id=user.id,
+                    issuer=self.oidc.issuer,
+                    subject=subject,
+                    identity_key=identity_key(self.oidc.issuer, subject),
+                )
+            )
+            try:
+                db.flush()
+            except IntegrityError as exc:
+                raise AdminAccountError("Operator or identity already bound") from exc
+            self._record(db, f"host:{getpass.getuser()}", "prebind OIDC", username)
+
+    def remove_binding(self, username: str, password: str | None = None) -> None:
+        with self.kit.sessions.begin() as db:
+            user = self._user(db, username)
+            binding = db.scalar(
+                select(AdminOidcBinding)
+                .where(AdminOidcBinding.admin_user_id == user.id)
+                .with_for_update()
+            )
+            if binding is None:
+                raise AdminAccountError("Operator has no OIDC binding")
+            if password is None:
+                if binding.activated:
+                    raise AdminAccountError("Switched operator requires explicit local recovery")
+                operation = "cancel OIDC prebinding"
+            else:
+                if not binding.activated or user.status != "active" or user.role not in ROLES:
+                    raise AdminAccountError("Recovery requires an active switched operator")
+                self._replace_password(db, user, password)
+                operation = "recover local login"
+            db.delete(binding)
+            self._record(db, f"host:{getpass.getuser()}", operation, username)
+
+    def federated_login(self, issuer: str, subject: str, sid: str | None) -> str:
+        now = utc_now()
+        key = identity_key(issuer, subject)
+        with self.kit.sessions.begin() as db:
+            # Lock the same operator row as password login, suspension and recovery.
+            user = db.scalar(
+                select(AdminUser)
+                .where(
+                    AdminUser.id
+                    == (
+                        select(AdminOidcBinding.admin_user_id)
+                        .where(AdminOidcBinding.identity_key == key)
+                        .scalar_subquery()
+                    )
+                )
+                .with_for_update()
+            )
+            binding = (
+                db.scalar(
+                    select(AdminOidcBinding)
+                    .where(AdminOidcBinding.admin_user_id == user.id)
+                    .with_for_update()
+                )
+                if user
+                else None
+            )
+            if (
+                not binding
+                or binding.identity_key != key
+                or user.status != "active"
+                or user.role not in ROLES
+            ):
+                raise HTTPException(403, "Operator is not authorized")
+            if not binding.activated:
+                self._revoke_all(db, user.id)
+                binding.activated = True
+                user.password_hash = "oidc$"
+                self._record(db, user.username, "switch to OIDC", user.username)
+            user.last_login_at = now
+            token = secrets.token_urlsafe(32)
+            session = AdminSession(
+                token_hash=_token_hash(token),
+                admin_user_id=user.id,
+                created_at=now,
+                expires_at=now + SESSION_TTL,
+            )
+            db.add(session)
+            db.flush()
+            db.add(
+                AdminOidcSession(
+                    session_id=session.id, sid_key=identity_key(issuer, sid) if sid else None
+                )
+            )
+            db.add(AdminLoginAttempt(username=user.username, success=True, attempted_at=now))
+            return token
 
     def check_roster(self) -> None:
         with self.kit.sessions() as db:
@@ -202,16 +322,25 @@ class AdminAccounts:
                     AdminUser.role,
                     AdminUser.password_changed_at,
                     AdminUser.password_hash.startswith(BOOTSTRAP_HASH_PREFIX),
-                ).where(AdminUser.status == "active", AdminUser.role.in_(ROLES))
+                    AdminOidcBinding.activated,
+                    AdminOidcBinding.issuer,
+                )
+                .outerjoin(AdminOidcBinding, AdminOidcBinding.admin_user_id == AdminUser.id)
+                .where(AdminUser.status == "active", AdminUser.role.in_(ROLES))
             ).all()
         now = utc_now()
-        current = {role for role, changed, _ in rows if changed and changed > now - PASSWORD_AGE}
-        pending = {role for role, _, temporary in rows if temporary} - current
+        current = {
+            role
+            for role, changed, _, activated, issuer in rows
+            if (self.oidc and activated and issuer == self.oidc.issuer)
+            or (not activated and changed and changed > now - PASSWORD_AGE)
+        }
+        pending = {role for role, _, temporary, _, _ in rows if temporary} - current
         missing = set(ROLES) - current - pending
         problems = []
         if missing:
             problems.append(
-                "Missing active operator with current password: " + ", ".join(sorted(missing))
+                "Missing active operator with a usable login: " + ", ".join(sorted(missing))
             )
         if pending:
             problems.append("Awaiting initial password change: " + ", ".join(sorted(pending)))
@@ -306,13 +435,17 @@ class AdminAccounts:
             row = db.execute(
                 select(AdminUser.username, AdminUser.role, AdminSession.expires_at)
                 .join(AdminUser, AdminUser.id == AdminSession.admin_user_id)
+                .outerjoin(AdminOidcSession, AdminOidcSession.session_id == AdminSession.id)
                 .where(
                     AdminSession.token_hash == _token_hash(token),
                     AdminSession.revoked_at.is_(None),
                     AdminSession.expires_at > utc_now(),
                     AdminUser.status == "active",
                     AdminUser.role.in_(ROLES),
-                    AdminUser.password_changed_at > utc_now() - PASSWORD_AGE,
+                    or_(
+                        AdminOidcSession.session_id.is_not(None),
+                        AdminUser.password_changed_at > utc_now() - PASSWORD_AGE,
+                    ),
                 )
             ).first()
         if row is None:

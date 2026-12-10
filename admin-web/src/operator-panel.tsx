@@ -37,7 +37,7 @@ export function OperatorPanel({ user, logout }: { user: User; logout: () => void
     try { await api('/operators/' + enc(username) + '/revoke', 'POST'); setNotice('已注销 ' + username + ' 的会话'); setError(''); }
     catch (e) { setError(e instanceof Error ? e.message : '操作失败'); }
   }
-  return <main className="main"><header className="topbar"><h1>{roles[user.role]}</h1><div>{user.username} <button onClick={() => refresh(r => r + 1)}>刷新</button> <button onClick={logout}>退出</button></div></header>
+  return <main className="main"><header className="topbar"><h1>{roles[user.role]}</h1><div>{user.username} <button onClick={() => refresh(r => r + 1)}>刷新</button> <button onClick={logout}>退出本系统</button></div></header>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {user.role === 'security_admin' ? <section><h2>管理账号</h2><Table rowKey="username" dataSource={operators} columns={[
       {title:'账号', dataIndex:'username'}, {title:'职责',dataIndex:'role',render:r => roles[r] ?? '待登记'}, {title:'状态',dataIndex:'status'},
