@@ -8,6 +8,12 @@ Before 1.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-10
+
+### Added
+
+- Support an OIDC-only operator sign-in policy with automatic anonymous entry and explicit sign-in after console logout.
+
 ## [0.20.0] - 2026-12-10
 
 ### Added

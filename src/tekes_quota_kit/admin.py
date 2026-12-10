@@ -809,7 +809,8 @@ def create_admin_router(kit: QuotaKit, accounts: AdminAccounts, authenticate) ->
     def page() -> HTMLResponse:
         html = _asset("index.html")
         if accounts.oidc:
-            html = html.replace('<div id="root"', '<div data-oidc="enabled" id="root"')
+            mode = "only" if accounts.oidc.only else "enabled"
+            html = html.replace('<div id="root"', f'<div data-oidc="{mode}" id="root"')
         return HTMLResponse(html, headers={**NO_STORE, **PAGE_CSP})
 
     @router.get("/admin/assets/{name}")

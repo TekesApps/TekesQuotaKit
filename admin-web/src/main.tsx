@@ -11,6 +11,8 @@ import './admin.css';
 import './login.css';
 import './antd-overrides.css';
 
+const oidcMode = document.getElementById('root')?.dataset.oidc;
+const oidcLogin = `${basePath}/v1/admin/oidc/login`;
 const navigation: NavigationGroup[] = [
   { label: '规则配置', items: [['services', 'Service 服务'], ['members', '组合成员'], ['quotas', 'Quota 配额'], ['levels', '会员档位'], ['limits', '档位额度'], ['default_plans', '权益方案']] },
   { label: '用户与接入', items: [['business', '业务系统'], ['assignments', '用户权益'], ['clients', '客户端凭据']] },
@@ -32,7 +34,7 @@ function Login({ onLogin, initialError }: { onLogin: (user: User) => void; initi
   }
   return <main className="login">
     <section className="login-story"><div className="wordmark">✳ TekesQuotaKit <span>ADMIN</span></div><div><p className="eyebrow">SERVICE QUOTA OPERATIONS</p><h1>让每一次服务，<br/>有据可依。</h1><p>服务、配额、会员档位与接入凭据的统一管理工作台。</p></div><small>TekesQuotaKit 配额管理</small></section>
-    <section className="login-panel"><form onSubmit={submit}><div className="tag">管理人员入口</div><h2>登录工作台</h2><p className="muted">使用配额管理账号登录</p>{document.getElementById('root')?.dataset.oidc && <a href={`${basePath}/v1/admin/oidc/login`}>使用统一身份登录</a>}{error && <p role="alert" className="error">{error}</p>}<label>账号<input name="username" required autoComplete="username" maxLength={100} /></label><label>密码<input name="password" type="password" required autoComplete="current-password" maxLength={128} /></label>{rotate && <label>新密码<input name="new_password" type="password" required autoComplete="new-password" minLength={12} maxLength={128} /><small>12 至 128 位，含大小写字母、数字和标点。避开账号名，与当前密码不同。</small></label>}<button type="button" className="ghost" onClick={() => setRotate(!rotate)}>{rotate ? '返回登录' : '更改密码'}</button><button className="primary" disabled={busy}>{busy ? '正在登录…' : (rotate ? '更改密码并登录' : '登录管理平台 →')}</button></form></section>
+    <section className="login-panel"><form onSubmit={submit}><div className="tag">管理人员入口</div><h2>登录工作台</h2><p className="muted">使用配额管理账号登录</p>{oidcMode && <a href={oidcLogin}>使用统一身份登录</a>}{error && <p role="alert" className="error">{error}</p>}<label>账号<input name="username" required autoComplete="username" maxLength={100} /></label><label>密码<input name="password" type="password" required autoComplete="current-password" maxLength={128} /></label>{rotate && <label>新密码<input name="new_password" type="password" required autoComplete="new-password" minLength={12} maxLength={128} /><small>12 至 128 位，含大小写字母、数字和标点。避开账号名，与当前密码不同。</small></label>}<button type="button" className="ghost" onClick={() => setRotate(!rotate)}>{rotate ? '返回登录' : '更改密码'}</button><button className="primary" disabled={busy}>{busy ? '正在登录…' : (rotate ? '更改密码并登录' : '登录管理平台 →')}</button></form></section>
   </main>;
 }
 
@@ -71,7 +73,9 @@ function App() {
   const [revision, setRevision] = useState(0), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => {
     api<{ data: User }>('/session').then(r => setUser(r.data)).catch(e => {
-      if (!(e instanceof ApiError && e.status === 401)) setError(e.message);
+      if (e instanceof ApiError && e.status === 401) {
+        if (oidcMode === 'only') window.location.replace(oidcLogin);
+      } else setError(e.message);
     }).finally(() => setInitializing(false));
     const expired = () => { setUser(null); setNotice(''); setError('登录已失效，请重新登录'); };
     window.addEventListener('admin-session-expired', expired);
@@ -92,11 +96,12 @@ function App() {
   function go(next: string, nextFocus?: Row) { setSection(next); setFocus(nextFocus); remember(SECTION_KEY, next); setNotice(''); setError(''); }
   async function logout() {
     setBusy(true); setError('');
-    try { await api('/session/logout', 'POST'); setUser(null); setNotice(''); }
+    try { await api('/session/logout', 'POST'); setUser(null); setNotice('已退出配额管理平台'); }
     catch (e) { setError(e instanceof Error ? e.message : '退出失败'); } finally { setBusy(false); }
   }
   function changed(message: string) { setNotice(message); setRevision(r => r + 1); }
   if (initializing) return <div className="loading">正在连接配额管理平台…</div>;
+  if (!user && oidcMode === 'only') return <main className="loading"><section><p role="status">{error || notice || '正在前往统一身份登录…'}</p><a href={oidcLogin}>使用统一身份登录</a></section></main>;
   if (!user) return <Login initialError={error} onLogin={u => { setUser(u); setError(''); }} />;
   if (user.role !== 'system_admin') return <OperatorPanel user={user} logout={() => void logout()} />;
   const title = tenants && !tenant ? '设置业务系统' : navigation.flatMap(group => group.items).find(([key]) => key === section)?.[1] || '配额管理';
