@@ -8,6 +8,12 @@ Before 1.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-10
+
+### Added
+
+- Support an OIDC-only operator sign-in policy with automatic anonymous entry and explicit sign-in after console logout.
+
 ## [0.20.0] - 2026-12-10
 
 ### Added
@@ -452,7 +458,8 @@ Before 1.0, minor versions may contain breaking changes.
 - Immutable usage ledger and issuer, provider, and consumer client roles.
 - `serve` and `init-schema` CLI commands and explicit MySQL DDL.
 
-[Unreleased]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.18.5...v0.19.0
 [0.18.5]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.18.4...v0.18.5

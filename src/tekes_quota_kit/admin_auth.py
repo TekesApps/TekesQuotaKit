@@ -405,6 +405,8 @@ class AdminAccounts:
 
     # Browser sign-in.
     def login(self, username: str, password: str, new_password: str | None = None) -> str:
+        if self.oidc and self.oidc.only:
+            raise HTTPException(403, "请使用统一身份登录")
         now = utc_now()
         token = None
         with self.kit.sessions() as db:

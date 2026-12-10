@@ -372,3 +372,19 @@ def test_enabling_or_changing_policy_requires_fresh_grant(env, monkeypatch, chan
         site_b.federated_login(ISSUER, "person", None, claims)
     assert denied.value.status_code == 403
     assert site_a.session_user(admitted) is None
+
+
+def test_oidc_only_blocks_new_password_login_and_preserves_session(env, monkeypatch):
+    env.create("operator", PASSWORD, "system_admin")
+    token = env.login("operator", PASSWORD)
+    monkeypatch.setenv("TEKES_QUOTA_OIDC_ONLY", "1")
+    accounts = AdminAccounts(env.kit)
+    assert accounts.session_user(token)["role"] == "system_admin"
+    with pytest.raises(HTTPException) as denied:
+        accounts.login("operator", PASSWORD, "Replacement!Pass123")
+    assert denied.value.status_code == 403
+    accounts.logout(token)
+    assert accounts.session_user(token) is None
+    monkeypatch.delenv("TEKES_QUOTA_OIDC_ISSUER")
+    with pytest.raises(ValueError, match="full client settings"):
+        AdminAccounts(env.kit)

@@ -31,6 +31,7 @@ class OidcConfig:
     groups_claim: str = ""
     required_group: str = ""
     required_org: str = ""
+    only: bool = False
 
     @property
     def grant_policy(self) -> str | None:
@@ -76,8 +77,11 @@ class OidcConfig:
             raise ValueError(
                 "OIDC grant policy requires distinct role/group claims, site group and organization"
             )
-        if not any(values + policy):
+        only = os.getenv("TEKES_QUOTA_OIDC_ONLY", "0")
+        if only not in ("0", "1"):
+            raise ValueError("TEKES_QUOTA_OIDC_ONLY must be 0 or 1")
+        if only == "0" and not any(values + policy):
             return None
         if not all(values) or not all(https_url(values[i]) for i in (0, 3)):
             raise ValueError("OIDC requires full client settings and HTTPS issuer/public base URLs")
-        return cls(*values[:3], values[3].rstrip("/"), *policy)
+        return cls(*values[:3], values[3].rstrip("/"), *policy, only=only == "1")
