@@ -532,6 +532,18 @@ class AdminOidcBinding(Base):
     __table_args__ = (ForeignKeyConstraint(["admin_user_id"], ["tq_admin_users.id"]),)
 
 
+class AdminOidcGrant(Base):
+    __tablename__ = "tq_admin_oidc_grants"
+
+    id: Mapped[int] = mapped_column(ID_TYPE, primary_key=True, autoincrement=True)
+    binding_id: Mapped[int] = mapped_column(ID_TYPE, unique=True)
+    policy: Mapped[str] = mapped_column(String(64))
+    role: Mapped[str | None] = mapped_column(String(32))
+    __table_args__ = (
+        ForeignKeyConstraint(["binding_id"], ["tq_admin_oidc_bindings.id"], ondelete="CASCADE"),
+    )
+
+
 class AdminOidcSession(Base):
     __tablename__ = "tq_admin_oidc_sessions"
 

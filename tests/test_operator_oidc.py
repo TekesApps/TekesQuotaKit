@@ -126,8 +126,17 @@ def test_operator_cutover_interlocks_with_password_and_preserves_roles(env, tmp_
     }
 
 
-def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
-    accounts = env
+@pytest.mark.parametrize("central", [False, True])
+def test_prefixed_code_flow_and_signed_logout(env, monkeypatch, central):
+    if central:
+        for name, value in [
+            ("ROLES_CLAIM", "access_roles"),
+            ("GROUPS_CLAIM", "sites"),
+            ("REQUIRED_GROUP", "quota-operators"),
+            ("REQUIRED_ORG", "org-a"),
+        ]:
+            monkeypatch.setenv("TEKES_QUOTA_OIDC_" + name, value)
+    accounts = AdminAccounts(env.kit)
     accounts.create("case", PASSWORD, "auditor")
     accounts.bind("case", "approved")
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -172,8 +181,22 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
             base64.urlsafe_b64encode(digest).decode().rstrip("=")
             == auth_request["code_challenge"][0]
         )
+        grant = {"access_roles": ["auditor"], "sites": ["quota-operators"]}
+        if central and form["code"][0] != "missing-org":
+            grant["org"] = "org-a"
         changes = {
             "denied": {"sub": "unassigned"},
+            "system": {"access_roles": ["other-role", "system_admin"]},
+            "security": {"access_roles": ["security_admin"]},
+            "conflict": {"access_roles": ["auditor", "security_admin"]},
+            "unknown": {"access_roles": ["other-role"]},
+            "other-site": {"sites": ["other-site"]},
+            "other-org": {"org": "org-b"},
+            "malformed-org": {"org": ["org-a"]},
+            "malformed-role": {"access_roles": "auditor"},
+            "malformed-group": {"sites": ["quota-operators", {}]},
+            "missing-role": {"access_roles": None},
+            "missing-group": {"sites": None},
             "badnonce": {"nonce": "wrong"},
             "other-client": {"aud": "other"},
             "other-issuer": {"iss": "https://other.example"},
@@ -191,6 +214,7 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
                         "sub": "approved",
                         "sid": form["code"][0],
                         "nonce": auth_request["nonce"][0],
+                        **grant,
                         **changes,
                     }
                 ),
@@ -242,6 +266,46 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
                 endpoint + "/backchannel-logout", data={"logout_token": token(claims)}
             )
 
+        if central:
+
+            def access(session):
+                return [
+                    client.get(
+                        "/v1/admin/" + path, headers={"Authorization": "Bearer " + session}
+                    ).status_code
+                    for path in ["tables", "operators", "audit/operations"]
+                ]
+
+            assert access(two) == [403, 403, 200]
+            for code, expected in [("system", [200, 403, 403]), ("security", [403, 200, 403])]:
+                changed = signin(code).cookies[admin_auth.COOKIE]
+                assert access(two) == [401, 401, 401]
+                assert access(changed) == expected
+                assert accounts.session_user(changed)["username"] == "case"
+                two = changed
+            for code in [
+                "missing-org",
+                "other-org",
+                "malformed-org",
+                "other-site",
+                "conflict",
+                "unknown",
+                "malformed-role",
+                "malformed-group",
+                "missing-role",
+                "missing-group",
+            ]:
+                assert signin(code).status_code == 403
+                assert access(two) == [401, 401, 401]
+                two = signin("security").cookies[admin_auth.COOKIE]
+            # An invalid token cannot revoke a genuine grant.
+            assert signin("badnonce").status_code == 401
+            assert access(two) == [403, 200, 403]
+            accounts.revoke("case")
+            assert access(two) == [401, 401, 401]
+            one = signin("one").cookies[admin_auth.COOKIE]
+            two = signin("two").cookies[admin_auth.COOKIE]
+
         event = {"jti": "e1", "events": {admin_oidc.EVENT: {}}, "sid": "one"}
         for change in [
             {"iss": "other"},
@@ -269,3 +333,42 @@ def test_prefixed_code_flow_and_signed_logout(env, monkeypatch):
         }
         assert logout(disable).is_success
         assert not accounts.session_user(two) and not accounts.session_user(fresh)
+
+        if central:
+            elevated = signin("system").cookies[admin_auth.COOKIE]
+            with pytest.raises(HTTPException):
+                accounts.login("case", PASSWORD)
+            accounts.remove_binding("case", "Local!Recovery984")
+            assert access(elevated) == [401, 401, 401]
+            assert access(accounts.login("case", "Local!Recovery984")) == [403, 403, 200]
+
+
+@pytest.mark.parametrize("changed_setting", ["REQUIRED_GROUP", "REQUIRED_ORG"])
+def test_enabling_or_changing_policy_requires_fresh_grant(env, monkeypatch, changed_setting):
+    env.create("holder", PASSWORD, "system_admin")
+    env.bind("holder", "person")
+    legacy = env.federated_login(ISSUER, "person", None)
+    monkeypatch.setenv("TEKES_QUOTA_OIDC_ROLES_CLAIM", "roles")
+    with pytest.raises(ValueError, match="grant policy"):
+        AdminAccounts(env.kit)
+    monkeypatch.setenv("TEKES_QUOTA_OIDC_GROUPS_CLAIM", "groups")
+    monkeypatch.setenv("TEKES_QUOTA_OIDC_REQUIRED_GROUP", "site-a")
+    with pytest.raises(ValueError, match="grant policy"):
+        AdminAccounts(env.kit)
+    monkeypatch.setenv("TEKES_QUOTA_OIDC_REQUIRED_ORG", "org-a")
+    site_a = AdminAccounts(env.kit)
+    assert site_a.session_user(legacy) is None
+    claims = {"org": "org-a", "roles": ["auditor"], "groups": ["site-a"]}
+    admitted = site_a.federated_login(ISSUER, "person", None, claims)
+    assert site_a.session_user(admitted)["role"] == "auditor"
+    assert env.session_user(legacy) is None and env.session_user(admitted) is None
+    with pytest.raises(AdminAccountError) as incomplete:
+        site_a.check_roster()
+    assert "system_admin" in str(incomplete.value) and "auditor" not in str(incomplete.value)
+    monkeypatch.setenv("TEKES_QUOTA_OIDC_" + changed_setting, "other")
+    site_b = AdminAccounts(env.kit)
+    assert site_b.session_user(admitted) is None
+    with pytest.raises(HTTPException) as denied:
+        site_b.federated_login(ISSUER, "person", None, claims)
+    assert denied.value.status_code == 403
+    assert site_a.session_user(admitted) is None

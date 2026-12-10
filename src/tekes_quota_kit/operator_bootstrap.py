@@ -20,7 +20,7 @@ from .admin_auth import (
     validate_new_password,
 )
 from .core import utc_now
-from .models import AdminOidcBinding, AdminUser
+from .models import AdminOidcBinding, AdminOidcGrant, AdminUser
 
 
 def _temporary_password(role: str) -> str:
@@ -54,6 +54,10 @@ def bootstrap(accounts: AdminAccounts, directory: Path) -> list[str]:
                 .join(AdminOidcBinding, AdminOidcBinding.admin_user_id == AdminUser.id)
                 .where(AdminOidcBinding.activated.is_(True))
             )
+        )
+        # A federated holder can cover a different role from their recovery account.
+        existing.update(
+            db.scalars(select(AdminOidcGrant.role).where(AdminOidcGrant.role.in_(ROLES)))
         )
         missing = [role for role in ROLES if role not in existing]
         if not missing:
