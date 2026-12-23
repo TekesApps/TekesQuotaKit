@@ -14,10 +14,38 @@ const colors = {
   rose: ['#8b5364', '#704653', '#523740', '#67414d', '#443037', '#716166', '#faf7f8', '#f2ecee', '#eee5e8', '#e7dbde', '#f5f0f1', '#dac8cd', '#a17481', '#c8aeb6'],
   olive: ['#626c43', '#51593a', '#3d432f', '#4b5237', '#34392b', '#66685d', '#f8f9f7', '#eeefea', '#e7e9e3', '#dee0d8', '#f1f2ee', '#cdd0c3', '#808867', '#b5baa7']
 } as const;
-type Theme = keyof typeof colors;
+type Preset = keyof typeof colors;
+type Theme = Preset | `#${string}`;
+
+function isCustom(value: Theme): value is `#${string}` {
+  return /^#[0-9a-fA-F]{6}$/.test(value);
+}
+
+// Keep the selected swatch intact. Darken only the derived UI colors for white text.
+function paletteFor(value: Theme) {
+  if (!isCustom(value)) return colors[value];
+  let rgb = [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16));
+  function luminance() {
+    const [r, g, b] = rgb.map(channel => {
+      const x = channel / 255;
+      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  while (luminance() > 1.05 / 4.5 - 0.05) rgb = rgb.map(c => Math.floor(c * 95 / 100));
+  const mix = (other: number, percent: number) => '#' + rgb.map(c =>
+    Math.round((c * (100 - percent) + other * percent) / 100).toString(16).padStart(2, '0')
+  ).join('');
+  return [
+    mix(0, 0), mix(0, 20), mix(24, 49), mix(24, 31), mix(24, 64), mix(96, 78),
+    mix(255, 96), mix(255, 89), mix(255, 85), mix(255, 79), mix(255, 91),
+    mix(255, 68), mix(255, 19), mix(255, 53),
+  ];
+}
+
 const defaultTheme: Theme = 'blue';
 const properties = 'primary hover panel selected ink muted canvas tint highlight border pale line accent indicator'.split(' ');
-const names: Record<Theme, string> = {
+const names: Record<Preset, string> = {
   pine: '松绿', blue: '雾蓝', plum: '藤紫', teal: '湖青', slate: '岩灰', indigo: '靛蓝', clay: '陶棕', rose: '藕红', olive: '橄榄绿',
 };
 
@@ -37,7 +65,7 @@ export function ConsoleTheme({ children }: { children: (palette: readonly string
   const [failed, setFailed] = useState(false);
   const revision = useRef(0);
   const writing = useRef(false);
-  const palette = colors[draft ?? saved];
+  const palette = paletteFor(draft ?? saved);
 
   useLayoutEffect(() => {
     properties.forEach((key, i) => document.documentElement.style.setProperty('--console-' + key, palette[i]));
@@ -49,7 +77,7 @@ export function ConsoleTheme({ children }: { children: (palette: readonly string
     try {
       const { data } = await call<{ data: { theme: Theme } }>('/appearance');
       if (revision.current !== current) return;
-      if (!Object.hasOwn(colors, data.theme)) throw new Error();
+      if (!Object.hasOwn(colors, data.theme) && !isCustom(data.theme)) throw new Error();
       setSaved(data.theme);
       setReady(true);
       setFailed(false);
@@ -87,6 +115,9 @@ export function ConsoleTheme({ children }: { children: (palette: readonly string
 export function ThemeButton() {
   const { saved, preview, save, reload, ready, failed } = useContext(Appearance)!;
   const [choice, choose] = useState<Theme>();
+  const current = choice ?? saved;
+  const custom = isCustom(current);
+  const swatch = custom ? current : colors[current][0];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => () => preview(undefined), [preview]);
@@ -122,7 +153,7 @@ export function ThemeButton() {
       </div>}>
       <p className="theme-hint">选色即可预览。保存后，配额管理后台及其登录页对所有人使用该颜色。</p>
       <div role="radiogroup" aria-label="主题色" className="theme-grid">
-        {(Object.keys(colors) as Theme[]).map(key =>
+        {(Object.keys(colors) as Preset[]).map(key =>
           <label key={key} className={choice === key ? 'theme-picked' : ''}>
             <input type="radio" name="console-theme" value={key} checked={choice === key}
               disabled={busy} onChange={() => select(key)} />
@@ -132,6 +163,15 @@ export function ThemeButton() {
             {names[key]}
           </label>)}
       </div>
+      <label className={custom ? 'theme-custom theme-picked' : 'theme-custom'}>
+        <input type="color" aria-label="自定义颜色" value={swatch} disabled={busy}
+          onChange={event => select(event.currentTarget.value as Theme)} />
+        <span>自定义颜色</span>
+        <span className="theme-hex">{swatch.toUpperCase()}</span>
+        {custom && <span className="theme-active">已选</span>}
+      </label>
+      {custom && paletteFor(current)[0] !== swatch.toLowerCase() &&
+        <p className="theme-contrast" role="status">为保证白字清晰，按钮底色已自动加深。</p>}
       {failed && <Alert type="warning" title="主题色读取失败" action={<Button onClick={reload}>重试</Button>} />}
       {error && <Alert type="error" title={error} />}
     </Modal>

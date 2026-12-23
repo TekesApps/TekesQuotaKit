@@ -512,11 +512,12 @@ def test_shared_console_theme_is_system_admin_only(env, tmp_path, monkeypatch):
     _, _, client = env
     monkeypatch.setenv("SKZY_THEME_DIR", str(tmp_path))
     path = "/v1/admin/appearance"
-    body = {"theme": "olive"}
+    body = {"theme": "#61AA97"}
     assert client.get(path).json() == {"data": {"theme": "blue"}}
     assert client.post(path, headers=GUARD, json=body).status_code == 401
     login(client)
     assert client.post(path, json=body).status_code == 403
+    assert client.post(path, headers=GUARD, json={"theme": "olive"}).status_code == 200
     assert client.post(path, headers=GUARD, json=body).json() == {"data": body}
     assert client.post(path, headers=GUARD, json={"theme": "#fff"}).status_code == 422
     for role in ("sec", "review"):
