@@ -8,6 +8,24 @@ Before 1.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-24
+
+### Added
+
+- System administrators can preview and save a shared low-saturation theme for the quota console and its employee login page.
+
+## [0.20.3] - 2026-12-23
+
+### Changed
+
+- Soften the blue console palette while retaining a distinct active navigation marker.
+
+## [0.20.2] - 2026-12-23
+
+### Changed
+
+- Use a blue sidebar, active navigation, buttons and focus indicators to distinguish the quota console from other staff tools.
+
 ## [0.20.1] - 2026-12-10
 
 ### Added

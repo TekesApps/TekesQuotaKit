@@ -1,3 +1,4 @@
+import { ConsoleTheme, ThemeButton } from './appearance';
 import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConfigProvider, Select } from 'antd';
@@ -108,7 +109,7 @@ function App() {
   const props: PageProps = { tenant, revision, onChanged: changed, focus, onNavigate: go };
   const name = user.username;
   return <div className={`admin-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}><Sidebar groups={navigation} section={section} version={user.version} onCollapse={setSidebarCollapsed} onNavigate={key => go(key)} />
-    <div className="workspace"><header className="workspace-header"><span>配额管理 <span className="muted"> / {title}</span></span><div>{tenant && <TenantSwitch items={registered} value={tenant} onChange={changeTenant} />}<span className="avatar">{name.slice(0, 1).toUpperCase()}</span>{name}<button className="ghost" disabled={busy} onClick={() => void logout()}>退出本系统</button></div></header>
+    <div className="workspace"><header className="workspace-header"><span>配额管理 <span className="muted"> / {title}</span></span><div>{tenant && <TenantSwitch items={registered} value={tenant} onChange={changeTenant} />}<ThemeButton /><span className="avatar">{name.slice(0, 1).toUpperCase()}</span>{name}<button className="ghost" disabled={busy} onClick={() => void logout()}>退出本系统</button></div></header>
       <main className="main"><div className="topbar"><div><p className="eyebrow">{tenant ? `BUSINESS · ${tenant}` : 'SETUP'}</p><h1>{title}</h1></div><button className="secondary" onClick={() => { setRevision(r => r + 1); setNotice(''); }}>刷新</button></div>
         {error && <div className="error-box" role="alert">{error}</div>}{notice && <p className="notice" role="status">{notice}</p>}
         {tenants === null ? <div className="loading">正在加载…</div> : !tenant ? <BusinessSetup
@@ -131,4 +132,4 @@ function App() {
       </main></div></div>;
 }
 
-createRoot(document.getElementById('root')!).render(<ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#18775f', fontSize: 12.8, lineHeight: 1.5, fontSizeSM: 11.2, fontSizeLG: 14.4, fontSizeXL: 16, borderRadius: 7, controlHeight: 38, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }, components: { Switch: { trackHeight: 22, trackMinWidth: 44, handleSize: 18, trackPadding: 2, innerMinMargin: 9, innerMaxMargin: 24 } } }}><App /></ConfigProvider>);
+createRoot(document.getElementById('root')!).render(<ConsoleTheme>{palette => <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: palette[0], colorLink: palette[0], colorLinkHover: palette[1], colorPrimaryHover: palette[1], colorText: palette[4], fontSize: 12.8, lineHeight: 1.5, fontSizeSM: 11.2, fontSizeLG: 14.4, fontSizeXL: 16, borderRadius: 7, controlHeight: 38, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }, components: { Switch: { trackHeight: 22, trackMinWidth: 44, handleSize: 18, trackPadding: 2, innerMinMargin: 9, innerMaxMargin: 24 } } }}><App /></ConfigProvider>}</ConsoleTheme>);

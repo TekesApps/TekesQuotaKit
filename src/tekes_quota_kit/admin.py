@@ -857,6 +857,17 @@ def create_admin_router(kit: QuotaKit, accounts: AdminAccounts, authenticate) ->
         response.headers.update(NO_STORE)
         return {"data": {**user, "via": "session", "version": __version__}}
 
+    from .appearance import appearance, save_appearance
+
+    router.add_api_route(
+        "/v1/admin/appearance", appearance, methods=["GET"], include_in_schema=False
+    )
+    theme_admin = require_admin_factory(accounts, "system_admin")
+
+    @router.post("/v1/admin/appearance", include_in_schema=False)
+    def update_appearance(body: dict, user: dict = Depends(theme_admin)) -> dict:  # noqa: B008
+        return save_appearance(body)
+
     @router.get("/v1/admin/session")
     # `require_admin` is a closure, which postponed annotations cannot resolve inside
     # Annotated[...]; a default-argument dependency avoids that.

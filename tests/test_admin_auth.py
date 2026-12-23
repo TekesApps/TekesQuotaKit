@@ -506,3 +506,21 @@ def test_bootstrap_keeps_handoffs_when_commit_acknowledgement_is_lost(env, tmp_p
     for role in ROLES:
         password = (directory / f"{role}.txt").read_text().strip()
         assert login(client, role, password).status_code == 403
+
+
+def test_shared_console_theme_is_system_admin_only(env, tmp_path, monkeypatch):
+    _, _, client = env
+    monkeypatch.setenv("SKZY_THEME_DIR", str(tmp_path))
+    path = "/v1/admin/appearance"
+    body = {"theme": "olive"}
+    assert client.get(path).json() == {"data": {"theme": "blue"}}
+    assert client.post(path, headers=GUARD, json=body).status_code == 401
+    login(client)
+    assert client.post(path, json=body).status_code == 403
+    assert client.post(path, headers=GUARD, json=body).json() == {"data": body}
+    assert client.post(path, headers=GUARD, json={"theme": "#fff"}).status_code == 422
+    for role in ("sec", "review"):
+        client.cookies.clear()
+        login(client, role)
+        assert client.post(path, headers=GUARD, json={"theme": "blue"}).status_code == 403
+        assert client.get(path).json() == {"data": body}
