@@ -8,6 +8,12 @@ Before 1.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
+### Added
+
+- Pick a custom console color alongside the nine presets. Light colors are darkened where needed for white text.
+
 ## [0.21.0] - 2026-12-24
 
 ### Added
