@@ -1,5 +1,5 @@
 import { ConsoleTheme, ThemeButton } from './appearance';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConfigProvider, Select } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
@@ -18,6 +18,7 @@ const navigation: NavigationGroup[] = [
   { label: '规则配置', items: [['services', 'Service 服务'], ['members', '组合成员'], ['quotas', 'Quota 配额'], ['levels', '会员档位'], ['limits', '档位额度'], ['default_plans', '权益方案']] },
   { label: '用户与接入', items: [['business', '业务系统'], ['assignments', '用户权益'], ['clients', '客户端凭据']] },
   { label: '运行数据', items: [['usage', '用量'], ['tokens', '凭证'], ['token_items', '场次明细'], ['ledger', '流水']] },
+  { label: '操作手册', standalone: true, items: [['manual', '操作手册']] },
 ];
 const TENANT_KEY = 'tq-admin-tenant';
 const SECTION_KEY = 'tq-admin-section';
@@ -72,6 +73,27 @@ function App() {
   const [tenant, setTenant] = useState(() => remembered(TENANT_KEY, ''));
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [revision, setRevision] = useState(0), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const isManual = section === 'manual';
+  useEffect(() => {
+    if (!isManual) return;
+    if (typeof window === 'undefined' || !window.matchMedia?.('(max-width: 900px)').matches) return;
+    mainRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [isManual]);
+  async function downloadManual() {
+    setError('');
+    try {
+      const response = await fetch(`${basePath}/admin/manual`, { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) throw new Error('离线手册下载失败，请稍后重试');
+      const blob = new Blob([await response.text()], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = Object.assign(document.createElement('a'), { href: url, download: 'TekesQuotaKit配额管理操作手册.html' });
+      document.body.append(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '离线手册下载失败，请稍后重试');
+    }
+  }
   useEffect(() => {
     api<{ data: User }>('/session').then(r => setUser(r.data)).catch(e => {
       if (e instanceof ApiError && e.status === 401) {
@@ -105,14 +127,14 @@ function App() {
   if (!user && oidcMode === 'only') return <main className="loading"><section><p role="status">{error || notice || '正在前往统一身份登录…'}</p><a href={oidcLogin}>使用统一身份登录</a></section></main>;
   if (!user) return <Login initialError={error} onLogin={u => { setUser(u); setError(''); }} />;
   if (user.role !== 'system_admin') return <OperatorPanel user={user} logout={() => void logout()} />;
-  const title = tenants && !tenant ? '设置业务系统' : navigation.flatMap(group => group.items).find(([key]) => key === section)?.[1] || '配额管理';
+  const title = isManual ? '操作手册' : tenants && !tenant ? '设置业务系统' : navigation.flatMap(group => group.items).find(([key]) => key === section)?.[1] || '配额管理';
   const props: PageProps = { tenant, revision, onChanged: changed, focus, onNavigate: go };
   const name = user.username;
-  return <div className={`admin-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}><Sidebar groups={navigation} section={section} version={user.version} onCollapse={setSidebarCollapsed} onNavigate={key => go(key)} />
+  return <div className={`admin-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${isManual ? 'is-manual' : ''}`}><Sidebar groups={navigation} section={section} version={user.version} onCollapse={setSidebarCollapsed} onNavigate={key => go(key)} />
     <div className="workspace"><header className="workspace-header"><span>配额管理 <span className="muted"> / {title}</span></span><div>{tenant && <TenantSwitch items={registered} value={tenant} onChange={changeTenant} />}<ThemeButton /><span className="avatar">{name.slice(0, 1).toUpperCase()}</span>{name}<button className="ghost" disabled={busy} onClick={() => void logout()}>退出本系统</button></div></header>
-      <main className="main"><div className="topbar"><div><p className="eyebrow">{tenant ? `BUSINESS · ${tenant}` : 'SETUP'}</p><h1>{title}</h1></div><button className="secondary" onClick={() => { setRevision(r => r + 1); setNotice(''); }}>刷新</button></div>
+      <main ref={mainRef} className="main"><div className="topbar"><div><p className="eyebrow">{isManual ? 'MANUAL' : tenant ? `BUSINESS · ${tenant}` : 'SETUP'}</p><h1>{title}</h1></div>{isManual ? <button type="button" className="secondary" onClick={() => void downloadManual()}>下载离线手册</button> : <button className="secondary" onClick={() => { setRevision(r => r + 1); setNotice(''); }}>刷新</button>}</div>
         {error && <div className="error-box" role="alert">{error}</div>}{notice && <p className="notice" role="status">{notice}</p>}
-        {tenants === null ? <div className="loading">正在加载…</div> : !tenant ? <BusinessSetup
+        {isManual ? <div className="manual-frame-wrap"><iframe className="manual-frame" title="TekesQuotaKit 配额管理操作手册" sandbox="allow-scripts allow-modals" src={`${basePath}/admin/manual`} /></div> : tenants === null ? <div className="loading">正在加载…</div> : !tenant ? <BusinessSetup
           suggestion={(tenants.length === 1 && !tenants[0].registered) ? tenants[0].tenant_id : ''}
           onDone={code => { setTenants(current => [...(current ?? []).filter(t => t.tenant_id !== code), { tenant_id: code, name: '', registered: true }]); changeTenant(code); changed('业务系统已设置'); api<{ items: TenantItem[] }>('/tenants').then(r => setTenants(r.items)).catch(() => undefined); }} /> : <>
           <Overview tenant={tenant} revision={revision} />

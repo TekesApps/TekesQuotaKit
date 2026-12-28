@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
 // The console shows the running server's version, whose only source is pyproject.toml.
 const version = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../../pyproject.toml', import.meta.url), 'utf8'))![1];
@@ -807,4 +809,141 @@ test('credential issuance waits for stored identity settings and fails closed on
   await page.getByRole('button',{name:'客户端凭据',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('测试设置读取失败');
   await expect(issue).toBeDisabled();
+});
+
+test('operations manual renders interactive diagram, chapters, offline download, and works standalone via file://', async ({ page, browser }) => {
+  const errors: string[] = [];
+  page.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+
+  await page.goto('/user-quota/admin');
+  await page.getByLabel('账号').fill('e2e');
+  await page.getByLabel('密码').fill('Console-Run42!');
+  await page.getByRole('button', { name: /登录管理平台/ }).click();
+  await expect(page.getByText('端到端测试', { exact: true })).toBeVisible();
+  // Capture all console errors (including CSP violations) after initial unauthenticated session check.
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(`console: ${msg.text()}`); });
+
+  await page.locator('.nav-btn').filter({ hasText: '操作手册' }).click();
+  await expect(page.locator('.stats')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '下载离线手册', exact: true })).toBeVisible();
+  const iframe = page.locator('iframe.manual-frame');
+  await expect(iframe).toHaveAttribute('src', '/user-quota/admin/manual');
+
+  const frame = page.frameLocator('iframe.manual-frame');
+  await expect(frame.getByRole('heading', { name: '核心概念关系图', level: 1 })).toBeVisible();
+  await expect(frame.locator('svg [data-flow-node]')).toHaveCount(13);
+  await expect(frame.locator('svg .graph-edge')).toHaveCount(14);
+
+  // Lens filters highlight the exact relationship chain and dim unrelated nodes
+  await frame.getByRole('button', { name: '① 计费怎么算', exact: true }).click();
+  await expect(frame.locator('svg [data-flow-node="quotas"]')).not.toHaveClass(/is-dimmed/);
+  await expect(frame.locator('svg [data-flow-node="tokens"]')).toHaveClass(/is-dimmed/);
+  await expect(frame.locator('#e-svc-quota')).not.toHaveClass(/is-dimmed/);
+  await expect(frame.locator('#e-token-ledger')).toHaveClass(/is-dimmed/);
+
+  await page.waitForTimeout(260);
+  await page.screenshot({ path: 'test-results/manual-desktop-lens.png' });
+
+  await frame.getByRole('button', { name: '② 权益怎么发到人', exact: true }).click();
+  await expect(frame.locator('svg [data-flow-node="default_plans"]')).not.toHaveClass(/is-dimmed/);
+  await expect(frame.locator('svg [data-flow-node="clients"]')).toHaveClass(/is-dimmed/);
+
+  await frame.getByRole('button', { name: '③ 后台怎么接入与记账', exact: true }).click();
+  await expect(frame.locator('svg [data-flow-node="clients"]')).not.toHaveClass(/is-dimmed/);
+  await expect(frame.locator('svg [data-flow-node="default_plans"]')).toHaveClass(/is-dimmed/);
+
+  await frame.getByRole('button', { name: '看全貌', exact: true }).click();
+  await expect(frame.locator('svg [data-flow-node="members"]')).not.toHaveClass(/is-dimmed/);
+
+  // Hover, focus, and keyboard navigation update inspector & related highlights
+  await frame.locator('svg [data-flow-node="clients"]').hover();
+  await expect(frame.locator('#flowTitle')).toHaveText('9. 客户端凭据');
+  await expect(frame.locator('#flowRole')).toContainText('Bearer');
+  await expect(frame.locator('svg [data-flow-node="services"]')).toHaveClass(/is-related/);
+  await expect(frame.locator('#e-client-svc')).toHaveClass(/is-lit/);
+
+  await frame.locator('svg [data-flow-node="services"]').focus();
+  await frame.locator('svg [data-flow-node="services"]').press('ArrowRight');
+  await expect(frame.locator('#flowTitle')).toHaveText('3. Quota 配额');
+  await expect(frame.locator('#flowBoundary')).toContainText('不含具体数量');
+  await frame.locator('svg [data-flow-node="quotas"]').press('End');
+  await expect(frame.locator('#flowTitle')).toHaveText('12. 场次明细');
+  await frame.locator('svg [data-flow-node="token_items"]').press('Home');
+  await expect(frame.locator('#flowTitle')).toHaveText('1. Service 服务');
+
+  // Every internal hash link points to an existing id
+  const missingLinks = await frame.locator('a[href^="#"]').evaluateAll(links => {
+    const doc = links[0]?.ownerDocument;
+    if (!doc) return ['no-links'];
+    return links.map(a => a.getAttribute('href')!.slice(1)).filter(id => !doc.getElementById(id));
+  });
+  expect(missingLinks).toEqual([]);
+
+  // Reset hover and capture clean full graph screenshot
+  await page.mouse.move(0, 0);
+  await frame.getByRole('button', { name: '看全貌', exact: true }).click();
+  await page.waitForTimeout(260);
+  await page.screenshot({ path: 'test-results/manual-desktop-graph.png' });
+
+  // Interactive demos across the 4 concise sections
+  await frame.getByRole('button', { name: 'AI 药品识别', exact: true }).click();
+  await frame.getByRole('button', { name: '金会员', exact: true }).click();
+  await expect(frame.locator('#quotaDemoOut')).toContainText('2,000,000');
+
+  await frame.getByRole('button', { name: /场景 C：体验包仅剩 1 次/ }).click();
+  await expect(frame.locator('#packExplain')).toContainText('原子拆分');
+  await expect(frame.locator('#pack2Tag')).toContainText('再补扣 2 次');
+
+  await frame.getByRole('button', { name: /default_init/ }).click();
+  await expect(frame.locator('#roleOut')).toContainText('首次绑定');
+
+  await frame.getByRole('button', { name: /持续场次/ }).click();
+  await expect(frame.locator('#modeSeq')).toContainText('POST /v1/use');
+  await expect(frame.locator('#modeTableBody')).toContainText('写入多条');
+
+  await frame.locator('#entitlements').evaluate(el => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+  await expect(frame.locator('.toc-link[data-toc="entitlements"]')).toHaveClass(/is-active/);
+  await page.screenshot({ path: 'test-results/manual-desktop-sections.png' });
+
+  // Offline download returns standalone valid HTML
+  const dlPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: '下载离线手册', exact: true }).click();
+  const dl = await dlPromise;
+  expect(dl.suggestedFilename()).toBe('TekesQuotaKit配额管理操作手册.html');
+  const dlContent = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString('utf8'));
+  expect(dlContent).toContain('核心概念关系图');
+  expect(dlContent).toContain('<!doctype html>');
+
+  // Mobile viewport: no horizontal overflow, shows clean stacked chains & TOC drawer toggles cleanly
+  await page.setViewportSize({ width: 390, height: 844 });
+  await frame.locator('#flowchart').evaluate(el => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+  await expect(frame.locator('#tocToggle')).toBeVisible();
+  await expect(frame.locator('.graph-mobile')).toBeVisible();
+  const overflow = await frame.locator('html').evaluate(el => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  await page.waitForTimeout(260);
+  await page.screenshot({ path: 'test-results/manual-mobile.png' });
+  await frame.locator('#tocToggle').click();
+  await expect(frame.locator('#toc')).toHaveClass(/is-open/);
+  await page.waitForTimeout(250);
+  await frame.locator('#toc').getByRole('link', { name: /运行数据与排障/ }).click();
+  await expect(frame.locator('#toc')).not.toHaveClass(/is-open/);
+
+  // Standalone file:// check
+  const standalone = await browser.newPage();
+  const fileErrors: string[] = [];
+  standalone.on('pageerror', err => fileErrors.push(`pageerror: ${err.message}`));
+  standalone.on('console', msg => { if (msg.type() === 'error') fileErrors.push(`console: ${msg.text()}`); });
+  await standalone.goto(pathToFileURL(resolve(process.cwd(), 'public/quota-manual.html')).href);
+  await expect(standalone.getByRole('heading', { name: '核心概念关系图', level: 1 })).toBeVisible();
+  await standalone.getByRole('button', { name: '① 计费怎么算', exact: true }).click();
+  await expect(standalone.locator('svg [data-flow-node="tokens"]')).toHaveClass(/is-dimmed/);
+  await standalone.locator('svg [data-flow-node="usage"]').hover();
+  await expect(standalone.locator('#flowTitle')).toHaveText('10. 用量');
+  await standalone.getByRole('button', { name: /场景 B：体验包已过期/ }).click();
+  await expect(standalone.locator('#pack1Tag')).toHaveText('已跳过');
+  await standalone.close();
+
+  expect(errors, errors.join('\n')).toEqual([]);
+  expect(fileErrors, fileErrors.join('\n')).toEqual([]);
 });

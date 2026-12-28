@@ -41,6 +41,7 @@ def test_admin_page_works_behind_a_path_prefix(tmp_path):
     _kit, client = setup(tmp_path)
     response = client.get("/admin")
     assert "script-src 'self'" in response.headers["Content-Security-Policy"]
+    assert "frame-src 'self'" in response.headers["Content-Security-Policy"]
     assets = re.findall(r'(?:src|href)="([^"]+)"', response.text)
     assert len(assets) == 2 and all(a.startswith("admin/assets/") for a in assets)
     # A proxy maps /<prefix>/admin to /admin; relative assets must stay under the prefix.
@@ -54,6 +55,23 @@ def test_admin_page_works_behind_a_path_prefix(tmp_path):
     assert "X-Admin-Base" in bundle and "X-Admin-Request" in bundle
     assert client.get("/admin/assets/../index.html").status_code == 404
     assert client.get("/admin/assets/missing.js").status_code == 404
+
+
+def test_admin_manual_serves_self_contained_html_with_strict_csp(tmp_path):
+    _kit, client = setup(tmp_path)
+    response = client.get("/admin/manual")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "no-store" in response.headers["Cache-Control"]
+    csp = response.headers["Content-Security-Policy"]
+    assert "frame-ancestors 'self'" in csp
+    script_directive = next(
+        part.strip() for part in csp.split(";") if part.strip().startswith("script-src ")
+    )
+    assert "'sha256-" in script_directive
+    assert "'unsafe-inline'" not in script_directive
+    assert "核心概念关系图" in response.text
+    assert "十三个菜单一句话速查" in response.text
 
 
 def test_admin_lists_all_tables_and_scopes_token_items(tmp_path):

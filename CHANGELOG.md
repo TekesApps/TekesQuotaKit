@@ -8,6 +8,13 @@ Before 1.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
+### Added
+
+- Add an interactive operations manual (`操作手册`) to the admin sidebar with a directed concept relationship graph, perspective filters, concise concept comparisons, and one-click offline HTML download.
+- Serve the standalone manual at `/admin/manual` with a dedicated SHA-256 script CSP while keeping `/admin` on `script-src 'self'` with `frame-src 'self'`.
+
 ## [0.22.0] - 2026-12-24
 
 ### Added
@@ -482,7 +489,12 @@ Before 1.0, minor versions may contain breaking changes.
 - Immutable usage ledger and issuer, provider, and consumer client roles.
 - `serve` and `init-schema` CLI commands and explicit MySQL DDL.
 
-[Unreleased]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.22.0...v0.23.0
+[0.22.0]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.21.0...v0.22.0
+[0.21.0]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.20.3...v0.21.0
+[0.20.3]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.20.2...v0.20.3
+[0.20.2]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/TekesApps/TekesQuotaKit/compare/v0.18.5...v0.19.0

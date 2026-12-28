@@ -418,3 +418,22 @@ td:has(.description-text) { min-width: 220px; max-width: 400px; }
 .related-service { display: flex; align-items: center; gap: 6px; }
 button.note-help { min-height: 24px; padding: 2px 5px; white-space: nowrap; color: var(--primary); }
 button.note-help:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Full-height embedded operations manual */
+.admin-shell.is-manual { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.admin-shell.is-manual aside { height: 100%; }
+.admin-shell.is-manual .workspace { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden; }
+.admin-shell.is-manual .workspace-header { flex: 0 0 auto; }
+.admin-shell.is-manual .main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 16px 24px 16px; overflow: hidden; }
+.admin-shell.is-manual .main > :not(.manual-frame-wrap) { flex: 0 0 auto; }
+.admin-shell.is-manual .topbar { margin-bottom: 12px; }
+.admin-shell.is-manual .eyebrow { margin-bottom: 4px; }
+.manual-frame-wrap { flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.manual-frame { width: 100%; height: 100%; border: 0; display: block; }
+@media (max-width: 900px) {
+  .admin-shell.is-manual { height: auto; min-height: 100vh; overflow: visible; }
+  .admin-shell.is-manual aside { height: auto; }
+  .admin-shell.is-manual .workspace { height: auto; overflow: visible; }
+  .admin-shell.is-manual .main { padding: 12px; overflow: visible; }
+  .manual-frame-wrap { flex: 0 0 auto; height: calc(100vh - 88px); height: calc(100dvh - 88px); min-height: 480px; }
+}

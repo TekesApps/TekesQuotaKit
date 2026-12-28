@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 from datetime import datetime
@@ -95,10 +97,27 @@ PAGE_CSP = {
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
         "connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; "
-        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        "frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
     "Referrer-Policy": "no-referrer",
 }
+_INLINE_SCRIPT_RE = re.compile(r"<script(?:\s[^>]*)?>(.*?)</script>", re.DOTALL | re.IGNORECASE)
+
+
+def _manual_csp(html: str) -> dict[str, str]:
+    hashes = [
+        f"'sha256-{base64.b64encode(hashlib.sha256(body.encode('utf-8')).digest()).decode('ascii')}'"
+        for body in _INLINE_SCRIPT_RE.findall(html)
+    ]
+    script_src = " ".join(hashes) if hashes else "'none'"
+    return {
+        "Content-Security-Policy": (
+            f"default-src 'none'; script-src {script_src}; style-src 'unsafe-inline'; "
+            "img-src 'self' data:; font-src 'self' data:; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+        ),
+        "Referrer-Policy": "no-referrer",
+    }
 
 
 def _asset_bytes(name: str) -> bytes:
@@ -812,6 +831,11 @@ def create_admin_router(kit: QuotaKit, accounts: AdminAccounts, authenticate) ->
             mode = "only" if accounts.oidc.only else "enabled"
             html = html.replace('<div id="root"', f'<div data-oidc="{mode}" id="root"')
         return HTMLResponse(html, headers={**NO_STORE, **PAGE_CSP})
+
+    @router.get("/admin/manual", response_class=HTMLResponse)
+    def admin_manual() -> HTMLResponse:
+        html = _asset("quota-manual.html")
+        return HTMLResponse(html, headers={**NO_STORE, **_manual_csp(html)})
 
     @router.get("/admin/assets/{name}")
     def asset(name: str) -> Response:

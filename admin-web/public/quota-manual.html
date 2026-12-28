@@ -1,0 +1,1591 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TekesQuotaKit · 配额管理说明</title>
+<style>
+  :root {
+    --primary: #4a6789;
+    --primary-deep: #30445d;
+    --primary-soft: #e9eff6;
+    --primary-line: #c0d1e5;
+    --ink: #273a51;
+    --muted: #55677c;
+    --bg: #f6f8fa;
+    --surface: #ffffff;
+    --line: #dbe2ec;
+    --warm: #8c480f;
+    --warm-soft: #fdf5ec;
+    --warm-line: #e2be96;
+    --sage: #18775f;
+    --sage-soft: #eff8f5;
+    --sage-line: #b4d8cd;
+    --radius: 10px;
+    --toc-w: 208px;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.68 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--primary-deep); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 200;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--primary);
+    color: #fff;
+  }
+  .skip-link:focus { left: 12px; }
+
+  .shell {
+    display: grid;
+    grid-template-columns: var(--toc-w) minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  /* 左侧目录 */
+  .toc {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 20px 12px;
+    border-right: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .toc-brand {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+    padding: 0 8px 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .toc-map-link {
+    margin-bottom: 8px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--line);
+    border-radius: 7px 7px 0 0;
+    font-weight: 650;
+    color: var(--primary-deep);
+  }
+  .toc-map-link.is-active { border-radius: 7px; border-bottom-color: transparent; }
+  .toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 3px;
+  }
+  .toc-link {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 8px;
+    border-radius: 7px;
+    font-size: 13px;
+    line-height: 1.38;
+    color: var(--muted);
+  }
+  .toc-link:hover { background: var(--bg); color: var(--ink); text-decoration: none; }
+  .toc-link.is-active {
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+    font-weight: 650;
+  }
+  .toc-step {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--bg);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .toc-link.is-active .toc-step { background: var(--primary); color: #fff; }
+  .toc-sub {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: 3px;
+  }
+  .toc-print {
+    margin-top: 12px;
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .toc-print:hover { border-color: var(--primary-line); color: var(--ink); background: var(--bg); }
+
+  /* 手机顶栏 */
+  .m-bar {
+    display: none;
+    position: sticky;
+    top: 0;
+    z-index: 80;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .m-title { font-size: 14.5px; font-weight: 700; }
+  .m-btn {
+    padding: 5px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--primary-line);
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 85;
+    background: rgba(39, 58, 81, 0.36);
+  }
+
+  /* 正文区 */
+  .content { min-width: 0; padding: 18px 28px 56px; }
+  .flowchart-home {
+    max-width: 1040px;
+    margin: 0 auto 40px;
+    padding-bottom: 30px;
+    border-bottom: 1px solid var(--line);
+    scroll-margin-top: 16px;
+  }
+  .flowchart-home h1 { font-size: 22px; margin: 0 0 3px; line-height: 1.3; }
+  .flow-tip { font-size: 13.5px; margin: 0 0 10px; color: var(--muted); }
+
+  .lesson {
+    max-width: 820px;
+    margin: 0 auto 44px;
+    padding-bottom: 34px;
+    border-bottom: 1px solid var(--line);
+    scroll-margin-top: 22px;
+  }
+  .lesson:last-of-type { border-bottom: 0; margin-bottom: 20px; }
+  .lesson-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin-bottom: 4px;
+  }
+  .lesson-num { font-size: 12.5px; font-weight: 650; color: var(--primary); }
+  .back-to-map { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .back-to-map:hover { color: var(--primary-deep); }
+  h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.32; }
+  h3 { margin: 22px 0 8px; font-size: 16px; line-height: 1.4; }
+  p { margin: 7px 0; font-size: 14.5px; }
+  .lead { font-size: 15px; color: var(--muted); margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+    padding: 1px 5px;
+    border-radius: 4px;
+    word-break: break-all;
+  }
+
+  /* 视角按钮组 */
+  .lens-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .lens-label { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+  .lens-btn {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 500;
+    min-height: 30px;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .lens-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .lens-btn[aria-pressed="true"] {
+    border-color: var(--primary-deep);
+    background: var(--primary);
+    color: #fff;
+    font-weight: 600;
+  }
+  .lens-btn[data-lens-btn="grant"][aria-pressed="true"] { border-color: var(--warm); background: var(--warm); }
+  .lens-btn[data-lens-btn="runtime"][aria-pressed="true"] { border-color: var(--sage); background: var(--sage); }
+
+  /* 矢量关系图 */
+  .graph-shell {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .graph-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 7px 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .graph-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  .legend-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    vertical-align: middle;
+    margin-right: 4px;
+  }
+  .dot-blue { background: var(--primary-soft); border: 1px solid var(--primary); }
+  .dot-warm { background: var(--warm-soft); border: 1px solid var(--warm); }
+  .dot-sage { background: var(--sage-soft); border: 1px solid var(--sage); }
+  .legend-dash {
+    display: inline-block;
+    width: 15px;
+    height: 0;
+    border-top: 2px dashed var(--muted);
+    vertical-align: middle;
+    margin-right: 4px;
+  }
+
+  .graph-svg-wrap { padding: 8px 10px 4px; background: var(--surface); }
+  .graph-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  .graph-svg .opt-box {
+    fill: #fafbfc;
+    stroke: #9aa7b8;
+    stroke-width: 1.25;
+    stroke-dasharray: 5 4;
+  }
+  .graph-svg .opt-title { font-size: 11px; font-weight: 700; fill: var(--muted); }
+  .graph-svg .row-label { font-size: 10.5px; font-weight: 700; fill: var(--muted); letter-spacing: 0.4px; }
+
+  .graph-edge { transition: opacity 140ms ease; }
+  .graph-edge path { fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .graph-edge.is-blue path { stroke: var(--primary); }
+  .graph-edge.is-warm path { stroke: var(--warm); }
+  .graph-edge.is-sage path { stroke: var(--sage); }
+  .graph-edge.is-muted path { stroke: #7f8ea3; }
+  .graph-edge.is-dashed path { stroke-dasharray: 5 4; }
+  .graph-edge rect { fill: #ffffff; stroke-width: 1; }
+  .graph-edge.is-blue rect { stroke: var(--primary-line); }
+  .graph-edge.is-warm rect { stroke: var(--warm-line); }
+  .graph-edge.is-sage rect { stroke: var(--sage-line); }
+  .graph-edge.is-muted rect { stroke: var(--line); }
+  .graph-edge text { font-size: 10.2px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+  .graph-edge.is-blue text { fill: var(--primary-deep); }
+  .graph-edge.is-warm text { fill: var(--warm); }
+  .graph-edge.is-sage text { fill: var(--sage); }
+  .graph-edge.is-muted text { fill: var(--muted); }
+  .graph-edge.is-dimmed { opacity: 0.16; }
+  .graph-edge.is-lit path { stroke-width: 2.35; }
+
+  .graph-node { cursor: pointer; transition: opacity 140ms ease; outline: none; }
+  .graph-node .node-bg { fill: #ffffff; stroke: var(--primary-line); stroke-width: 1.4; }
+  .graph-node.zone-warm .node-bg { stroke: var(--warm-line); }
+  .graph-node.zone-sage .node-bg { stroke: var(--sage-line); }
+  .graph-node.is-optional .node-bg { stroke-dasharray: 4 3; fill: #fbfcfd; stroke: #9aa7b8; }
+  .graph-node .num-bg { fill: var(--primary-deep); }
+  .graph-node.zone-warm .num-bg { fill: var(--warm); }
+  .graph-node.zone-sage .num-bg { fill: var(--sage); }
+  .graph-node.is-optional .num-bg { fill: #697a8e; }
+  .graph-node .num-txt { fill: #fff; font-size: 10px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .graph-node .n-title { fill: var(--ink); font-size: 12.5px; font-weight: 700; }
+  .graph-node .n-sub { fill: var(--muted); font-size: 10.5px; }
+  .graph-node.is-optional .n-title { font-size: 11.4px; }
+  .graph-node.is-optional .n-sub { font-size: 9.8px; }
+
+  .graph-node:hover .node-bg,
+  .graph-node.is-related .node-bg { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 1.8; }
+  .graph-node.zone-warm:hover .node-bg,
+  .graph-node.zone-warm.is-related .node-bg { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.8; }
+  .graph-node.zone-sage:hover .node-bg,
+  .graph-node.zone-sage.is-related .node-bg { fill: var(--sage-soft); stroke: var(--sage); stroke-width: 1.8; }
+  .graph-node.is-selected .node-bg,
+  .graph-node:focus-visible .node-bg { fill: var(--primary-soft); stroke: var(--primary-deep); stroke-width: 2.6; }
+  .graph-node.zone-warm.is-selected .node-bg,
+  .graph-node.zone-warm:focus-visible .node-bg { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 2.6; }
+  .graph-node.zone-sage.is-selected .node-bg,
+  .graph-node.zone-sage:focus-visible .node-bg { fill: var(--sage-soft); stroke: var(--sage); stroke-width: 2.6; }
+  .graph-node.is-dimmed { opacity: 0.2; }
+
+  /* 移动端关系链（替代宽 SVG） */
+  .graph-mobile { display: none; padding: 10px 12px 6px; gap: 10px; }
+  .m-chain {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 10px;
+    background: #fbfcfe;
+  }
+  .m-chain.is-warm { border-color: var(--warm-line); background: #fffcf8; }
+  .m-chain.is-sage { border-color: var(--sage-line); background: #f9fdfb; }
+  .m-chain-title { font-size: 12px; font-weight: 700; color: var(--primary-deep); margin-bottom: 6px; }
+  .m-chain.is-warm .m-chain-title { color: var(--warm); }
+  .m-chain.is-sage .m-chain-title { color: var(--sage); }
+  .m-chain-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12.5px; }
+  .m-chip {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .m-arr { color: var(--muted); font-size: 12px; }
+
+  /* 底部速览条 */
+  .flow-inspector {
+    padding: 9px 12px;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+  }
+  .inspector-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-bottom: 4px;
+  }
+  .inspector-title { font-size: 13.5px; font-weight: 700; }
+  .inspector-meta {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+  }
+  .inspector-dest { font-size: 11.5px; font-weight: 600; color: var(--primary-deep); margin-left: auto; }
+  .inspector-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 14px;
+    font-size: 12.2px;
+    line-height: 1.48;
+  }
+  .inspector-grid > div > strong {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 1px;
+  }
+
+  /* 正文组件 */
+  .stage {
+    margin: 14px 0;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .stage-title {
+    margin: 0 0 8px;
+    font-size: 13.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .badge-demo {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+  }
+  .pill-group { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 8px; }
+  .pill-btn {
+    padding: 5px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    min-height: 34px;
+  }
+  .pill-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .pill-btn[aria-pressed="true"] { border-color: var(--primary-deep); background: var(--primary); color: #fff; font-weight: 600; }
+  .pill-btn.is-warm[aria-pressed="true"] { border-color: var(--warm); background: var(--warm); color: #fff; }
+  .pill-btn.is-sage[aria-pressed="true"] { border-color: var(--sage); background: var(--sage); color: #fff; }
+
+  .explain-line {
+    margin: 8px 0 0;
+    padding: 9px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--primary-line);
+    background: var(--primary-soft);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .explain-line.is-warm { border-color: var(--warm-line); background: var(--warm-soft); }
+  .explain-line.is-sage { border-color: var(--sage-line); background: var(--sage-soft); }
+
+  .callout {
+    margin: 12px 0;
+    padding: 9px 13px;
+    border-left: 3px solid var(--warm);
+    border-radius: 0 7px 7px 0;
+    background: var(--warm-soft);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .callout strong { color: var(--warm); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; margin: 12px 0; }
+  .data-table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: 13.2px; }
+  .data-table th, .data-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  .data-table th { background: var(--bg); color: var(--muted); font-weight: 650; }
+  .data-table tr:last-child td { border-bottom: 0; }
+  .data-table tr.is-hit td { background: var(--sage-soft); }
+
+  .tri-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .tri-card {
+    padding: 12px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .tri-card.is-warm { border-color: var(--warm-line); background: #fffcf8; }
+  .tri-card > .tri-kicker { font-size: 11.5px; font-weight: 700; color: var(--warm); margin-bottom: 2px; }
+  .tri-card > strong { display: block; font-size: 14.5px; margin-bottom: 4px; }
+  .tri-card > p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.52; }
+
+  .row-list { display: grid; gap: 7px; margin-top: 6px; }
+  .row-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .row-item > div > strong { display: block; font-size: 13.5px; }
+  .row-item small { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .row-item.is-active-pack { border-color: var(--sage); background: var(--sage-soft); }
+  .row-item.is-partial-pack { border-color: var(--warm); background: var(--warm-soft); }
+  .row-item.is-skipped-pack { opacity: 0.7; }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .tag-ok { border-color: var(--sage-line); background: var(--sage-soft); color: var(--sage); }
+  .tag-warm { border-color: var(--warm-line); background: var(--warm-soft); color: var(--warm); }
+
+  .mode-seq { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+  .seq-chip {
+    padding: 3px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--primary-line);
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .seq-arrow { color: var(--muted); font-weight: 700; }
+
+  .issue-list { display: grid; gap: 7px; margin-top: 10px; }
+  details.issue {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    padding: 9px 13px;
+  }
+  details.issue summary { cursor: pointer; font-weight: 650; font-size: 14px; }
+  details.issue summary:hover { color: var(--primary-deep); }
+  .issue-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+    padding-top: 8px;
+    margin-top: 7px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .issue-body > div > strong { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 1px; }
+
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 22px; }
+  .pager-btn {
+    padding: 7px 14px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  .pager-btn:hover { border-color: var(--primary); background: var(--primary-soft); text-decoration: none; }
+  .pager-btn.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
+  .pager-btn.primary:hover { background: var(--primary-deep); }
+  .doc-end { max-width: 820px; margin: 0 auto; font-size: 12px; color: var(--muted); text-align: center; }
+
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .m-bar { display: flex; }
+    .toc {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 95;
+      width: min(264px, 84vw);
+      visibility: hidden;
+      transform: translateX(-105%);
+      transition: transform 160ms ease, visibility 0s linear 160ms;
+      box-shadow: 0 12px 32px rgba(39, 58, 81, 0.16);
+    }
+    .toc.is-open { visibility: visible; transform: translateX(0); transition: transform 160ms ease, visibility 0s; }
+    .backdrop.is-open { display: block; }
+    .content { padding: 16px 14px 44px; }
+    .flowchart-home, .lesson { scroll-margin-top: 62px; }
+    .tri-grid, .inspector-grid, .issue-body { grid-template-columns: minmax(0, 1fr); }
+    .inspector-dest { margin-left: 0; }
+  }
+  @media (max-width: 680px) {
+    .graph-svg-wrap { display: none; }
+    .graph-mobile { display: grid; }
+    .row-item { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .toc, .graph-edge, .graph-node, .lens-btn { transition: none; }
+  }
+  @media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: #fff; font-size: 9.5pt; color: #111; }
+    .skip-link, .toc, .m-bar, .backdrop, .pager, .toc-print, .back-to-map, .flow-tip, .lens-bar, .inspector-dest { display: none !important; }
+    .shell { display: block; }
+    .content { padding: 0; }
+    .flowchart-home { max-width: none; margin: 0 0 16pt; padding: 0; border-bottom: 0; break-after: page; page-break-after: always; }
+    .lesson { max-width: none; margin: 0 0 14pt; padding-bottom: 10pt; }
+    .graph-svg-wrap { display: block !important; }
+    .graph-mobile { display: none !important; }
+    .graph-shell, .stage, .tri-card, .row-item, details.issue { break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .inspector-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<div class="m-bar">
+  <span class="m-title">配额管理说明</span>
+  <button type="button" class="m-btn" id="tocToggle" aria-expanded="false" aria-controls="toc">目录</button>
+</div>
+<div class="backdrop" id="backdrop" hidden></div>
+
+<div class="shell">
+  <nav class="toc" id="toc" aria-label="手册目录">
+    <div class="toc-brand">TekesQuotaKit · 说明</div>
+    <a class="toc-link toc-map-link" href="#flowchart" data-toc="flowchart">核心概念关系图</a>
+    <ul class="toc-list">
+      <li><a class="toc-link" href="#billing" data-toc="billing"><span class="toc-step">1</span>计费为什么拆 4 件事</a></li>
+      <li><a class="toc-link" href="#entitlements" data-toc="entitlements"><span class="toc-step">2</span>权益三兄弟怎么分</a></li>
+      <li><a class="toc-link" href="#access" data-toc="access"><span class="toc-step">3</span>租户与多把凭据钥匙</a></li>
+      <li><a class="toc-link" href="#runtime" data-toc="runtime"><span class="toc-step">4</span>运行数据与排障</a></li>
+    </ul>
+    <div class="toc-sub">
+      <a class="toc-link" href="#menu-index">十三个菜单一句话速查</a>
+    </div>
+    <button type="button" class="toc-print" id="printBtn">打印 / 存为 PDF</button>
+  </nav>
+
+  <main class="content" id="main">
+    <!-- 首屏：真正带箭头与关系的 SVG 图 -->
+    <section class="flowchart-home" id="flowchart" aria-label="核心概念关系图">
+      <h1 tabindex="-1">核心概念关系图</h1>
+      <p class="flow-tip">箭头就是数据流向。先点「视角」只看一条主线，或悬停 / 方向键点选任意节点看它连着谁、容易和谁混；点击跳到对应小节。</p>
+
+      <div class="lens-bar" role="group" aria-label="切换关系视角">
+        <span class="lens-label">视角：</span>
+        <button type="button" class="lens-btn" data-lens-btn="all" aria-pressed="true">看全貌</button>
+        <button type="button" class="lens-btn" data-lens-btn="billing" aria-pressed="false">① 计费怎么算</button>
+        <button type="button" class="lens-btn" data-lens-btn="grant" aria-pressed="false">② 权益怎么发到人</button>
+        <button type="button" class="lens-btn" data-lens-btn="runtime" aria-pressed="false">③ 后台怎么接入与记账</button>
+      </div>
+
+      <div class="graph-shell">
+        <div class="graph-head">
+          <span>文中代码、数字均为<strong>虚构教学示例</strong>，不含真实用户数据或密钥。</span>
+          <div class="graph-legend" aria-hidden="true">
+            <span><i class="legend-dot dot-blue"></i>规则配置</span>
+            <span><i class="legend-dot dot-warm"></i>用户与接入</span>
+            <span><i class="legend-dot dot-sage"></i>运行数据</span>
+            <span><i class="legend-dash"></i>直发或可选模式</span>
+          </div>
+        </div>
+
+        <div class="graph-svg-wrap">
+          <svg class="graph-svg" viewBox="0 0 960 404" role="img" aria-label="TekesQuotaKit 13 个菜单概念关系有向图">
+            <defs>
+              <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#4a6789" />
+              </marker>
+              <marker id="arr-warm" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#8c480f" />
+              </marker>
+              <marker id="arr-sage" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#18775f" />
+              </marker>
+              <marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="#7f8ea3" />
+              </marker>
+            </defs>
+
+            <!-- 行标识 -->
+            <text class="row-label" x="16" y="16">第一层 · 规则定义（决定扣哪只桶、给多少量）</text>
+            <text class="row-label" x="16" y="154">第二层 · 接入与发放（隔离租户、管钥匙、把权益发给具体用户）</text>
+            <text class="row-label" x="16" y="294">第三层 · 运行数据只读（每次调用产生的工单、流水与周期汇总）</text>
+
+            <!-- 右下角虚线进阶区 -->
+            <rect class="opt-box" x="712" y="286" width="232" height="104" rx="8" />
+            <text class="opt-title" x="724" y="304">进阶可选 · 仅「组合+持续」服务</text>
+
+            <!-- 所有连线（零交叉） -->
+            <g class="graph-edge is-blue" id="e-svc-quota" data-from="services" data-to="quotas" data-lenses="all billing">
+              <path d="M172 58 L258 58" marker-end="url(#arr-blue)" />
+              <rect x="182" y="48" width="66" height="20" rx="10" />
+              <text x="215" y="58">多服务共用</text>
+            </g>
+
+            <g class="graph-edge is-blue" id="e-quota-limit" data-from="quotas" data-to="limits" data-lenses="all billing">
+              <path d="M416 58 L502 58" marker-end="url(#arr-blue)" />
+              <rect x="431" y="48" width="56" height="20" rx="10" />
+              <text x="459" y="58">定计什么</text>
+            </g>
+
+            <g class="graph-edge is-blue" id="e-level-limit" data-from="levels" data-to="limits" data-lenses="all billing">
+              <path d="M768 58 L670 58" marker-end="url(#arr-blue)" />
+              <rect x="690" y="48" width="56" height="20" rx="10" />
+              <text x="718" y="58">定给多少</text>
+            </g>
+
+            <g class="graph-edge is-warm" id="e-client-svc" data-from="clients" data-to="services" data-lenses="all runtime">
+              <path d="M94 166 L94 92" marker-end="url(#arr-warm)" />
+              <rect x="57" y="118" width="74" height="20" rx="10" />
+              <text x="94" y="128">1把绑1服务</text>
+            </g>
+
+            <g class="graph-edge is-warm" id="e-biz-client" data-from="business" data-to="clients" data-lenses="all runtime">
+              <path d="M260 198 L174 198" marker-end="url(#arr-warm)" />
+              <rect x="181" y="188" width="72" height="20" rx="10" />
+              <text x="217" y="198">统一用户ID</text>
+            </g>
+
+            <g class="graph-edge is-warm" id="e-biz-assign" data-from="business" data-to="assignments" data-lenses="all runtime">
+              <path d="M416 198 L502 198" marker-end="url(#arr-warm)" />
+              <rect x="431" y="188" width="56" height="20" rx="10" />
+              <text x="459" y="198">租户隔离</text>
+            </g>
+
+            <g class="graph-edge is-blue" id="e-level-plan" data-from="levels" data-to="default_plans" data-lenses="all grant">
+              <path d="M856 90 L856 164" marker-end="url(#arr-blue)" />
+              <rect x="816" y="118" width="80" height="20" rx="10" />
+              <text x="856" y="128">打包+设天数</text>
+            </g>
+
+            <g class="graph-edge is-warm is-dashed" id="e-level-assign" data-from="levels" data-to="assignments" data-lenses="all grant">
+              <path d="M784 90 L784 120 Q784 128 776 128 L594 128 Q586 128 586 136 L586 164" marker-end="url(#arr-warm)" />
+              <rect x="642" y="118" width="90" height="20" rx="10" />
+              <text x="687" y="128">付费 / 手动直发</text>
+            </g>
+
+            <g class="graph-edge is-warm" id="e-plan-assign" data-from="default_plans" data-to="assignments" data-lenses="all grant">
+              <path d="M768 198 L670 198" marker-end="url(#arr-warm)" />
+              <rect x="690" y="188" width="56" height="20" rx="10" />
+              <text x="718" y="198">首次发放</text>
+            </g>
+
+            <g class="graph-edge is-sage" id="e-client-token" data-from="clients" data-to="tokens" data-lenses="all runtime">
+              <path d="M94 230 L94 306" marker-end="url(#arr-sage)" />
+              <rect x="65" y="258" width="58" height="20" rx="10" />
+              <text x="94" y="268">发起调用</text>
+            </g>
+
+            <g class="graph-edge is-sage" id="e-assign-usage" data-from="assignments" data-to="usage" data-lenses="all grant runtime">
+              <path d="M586 230 L586 306" marker-end="url(#arr-sage)" />
+              <rect x="546" y="258" width="80" height="20" rx="10" />
+              <text x="586" y="268">按包顺序累计</text>
+            </g>
+
+            <g class="graph-edge is-sage" id="e-token-ledger" data-from="tokens" data-to="ledger" data-lenses="all runtime">
+              <path d="M172 340 L258 340" marker-end="url(#arr-sage)" />
+              <rect x="196" y="330" width="40" height="20" rx="10" />
+              <text x="216" y="340">记账</text>
+            </g>
+
+            <g class="graph-edge is-sage" id="e-ledger-usage" data-from="ledger" data-to="usage" data-lenses="all runtime">
+              <path d="M416 340 L502 340" marker-end="url(#arr-sage)" />
+              <rect x="439" y="330" width="40" height="20" rx="10" />
+              <text x="459" y="340">汇总</text>
+            </g>
+
+            <g class="graph-edge is-muted is-dashed" id="e-member-item" data-from="members" data-to="token_items" data-lenses="all">
+              <path d="M816 345 L840 345" marker-end="url(#arr-muted)" />
+            </g>
+
+            <!-- 13 个节点 -->
+            <!-- Row 1 -->
+            <a href="#billing" class="graph-node is-selected" data-flow-node="services" data-lenses="all billing runtime" tabindex="0" aria-label="1. Service 服务，前往计费为什么拆 4 件事">
+              <rect class="node-bg" x="16" y="26" width="156" height="64" rx="8" />
+              <circle class="num-bg" cx="34" cy="46" r="9.5" />
+              <text class="num-txt" x="34" y="46">1</text>
+              <text class="n-title" x="49" y="50">Service 服务</text>
+              <text class="n-sub" x="26" y="73">具体功能 · 绑 1 个配额</text>
+            </a>
+
+            <a href="#billing" class="graph-node" data-flow-node="quotas" data-lenses="all billing" tabindex="0" aria-label="3. Quota 配额，前往计费为什么拆 4 件事">
+              <rect class="node-bg" x="260" y="26" width="156" height="64" rx="8" />
+              <circle class="num-bg" cx="278" cy="46" r="9.5" />
+              <text class="num-txt" x="278" y="46">3</text>
+              <text class="n-title" x="293" y="50">Quota 配额</text>
+              <text class="n-sub" x="270" y="73">空计数桶 · 不含数量</text>
+            </a>
+
+            <a href="#billing" class="graph-node" data-flow-node="limits" data-lenses="all billing" tabindex="0" aria-label="5. 档位额度，前往计费为什么拆 4 件事">
+              <rect class="node-bg" x="504" y="26" width="164" height="64" rx="8" />
+              <circle class="num-bg" cx="522" cy="46" r="9.5" />
+              <text class="num-txt" x="522" y="46">5</text>
+              <text class="n-title" x="537" y="50">档位额度</text>
+              <text class="n-sub" x="514" y="73">档位×配额 · 周期限额</text>
+            </a>
+
+            <a href="#entitlements" class="graph-node" data-flow-node="levels" data-lenses="all billing grant" tabindex="0" aria-label="4. 会员档位，前往权益三兄弟怎么分">
+              <rect class="node-bg" x="768" y="26" width="176" height="64" rx="8" />
+              <circle class="num-bg" cx="786" cy="46" r="9.5" />
+              <text class="num-txt" x="786" y="46">4</text>
+              <text class="n-title" x="801" y="50">会员档位</text>
+              <text class="n-sub" x="778" y="73">卡种身份（正式 / 测试）</text>
+            </a>
+
+            <!-- Row 2 -->
+            <a href="#access" class="graph-node zone-warm" data-flow-node="clients" data-lenses="all runtime" tabindex="0" aria-label="9. 客户端凭据，前往租户与多把凭据钥匙">
+              <rect class="node-bg" x="16" y="166" width="156" height="64" rx="8" />
+              <circle class="num-bg" cx="34" cy="186" r="9.5" />
+              <text class="num-txt" x="34" y="186">9</text>
+              <text class="n-title" x="49" y="190">客户端凭据</text>
+              <text class="n-sub" x="26" y="213">服务端钥匙与 6 种角色</text>
+            </a>
+
+            <a href="#access" class="graph-node zone-warm" data-flow-node="business" data-lenses="all runtime" tabindex="0" aria-label="7. 业务系统，前往租户与多把凭据钥匙">
+              <rect class="node-bg" x="260" y="166" width="156" height="64" rx="8" />
+              <circle class="num-bg" cx="278" cy="186" r="9.5" />
+              <text class="num-txt" x="278" y="186">7</text>
+              <text class="n-title" x="293" y="190">业务系统</text>
+              <text class="n-sub" x="270" y="213">租户隔离 · 用户 ID 定义</text>
+            </a>
+
+            <a href="#entitlements" class="graph-node zone-warm" data-flow-node="assignments" data-lenses="all grant runtime" tabindex="0" aria-label="8. 用户权益，前往权益三兄弟怎么分">
+              <rect class="node-bg" x="504" y="166" width="164" height="64" rx="8" />
+              <circle class="num-bg" cx="522" cy="186" r="9.5" />
+              <text class="num-txt" x="522" y="186">8</text>
+              <text class="n-title" x="537" y="190">用户权益</text>
+              <text class="n-sub" x="514" y="213">用户钱包里的有序包</text>
+            </a>
+
+            <a href="#entitlements" class="graph-node" data-flow-node="default_plans" data-lenses="all grant" tabindex="0" aria-label="6. 权益方案，前往权益三兄弟怎么分">
+              <rect class="node-bg" x="768" y="166" width="176" height="64" rx="8" />
+              <circle class="num-bg" cx="786" cy="186" r="9.5" />
+              <text class="num-txt" x="786" y="186">6</text>
+              <text class="n-title" x="801" y="190">权益方案</text>
+              <text class="n-sub" x="778" y="213">首次开卡礼包模板</text>
+            </a>
+
+            <!-- Row 3 -->
+            <a href="#runtime" class="graph-node zone-sage" data-flow-node="tokens" data-lenses="all runtime" tabindex="0" aria-label="11. 凭证，前往运行数据与排障">
+              <rect class="node-bg" x="16" y="308" width="156" height="64" rx="8" />
+              <circle class="num-bg" cx="34" cy="328" r="9.5" />
+              <text class="num-txt" x="34" y="328">11</text>
+              <text class="n-title" x="49" y="332">凭证</text>
+              <text class="n-sub" x="26" y="355">单次请求工单 · 防重</text>
+            </a>
+
+            <a href="#runtime" class="graph-node zone-sage" data-flow-node="ledger" data-lenses="all runtime" tabindex="0" aria-label="13. 流水，前往运行数据与排障">
+              <rect class="node-bg" x="260" y="308" width="156" height="64" rx="8" />
+              <circle class="num-bg" cx="278" cy="328" r="9.5" />
+              <text class="num-txt" x="278" y="328">13</text>
+              <text class="n-title" x="293" y="332">流水</text>
+              <text class="n-sub" x="270" y="355">不可变扣减 / 退还账本</text>
+            </a>
+
+            <a href="#runtime" class="graph-node zone-sage" data-flow-node="usage" data-lenses="all grant runtime" tabindex="0" aria-label="10. 用量，前往运行数据与排障">
+              <rect class="node-bg" x="504" y="308" width="164" height="64" rx="8" />
+              <circle class="num-bg" cx="522" cy="328" r="9.5" />
+              <text class="num-txt" x="522" y="328">10</text>
+              <text class="n-title" x="537" y="332">用量</text>
+              <text class="n-sub" x="514" y="355">周期汇总与消耗百分比</text>
+            </a>
+
+            <!-- 可选进阶虚线节点 -->
+            <a href="#runtime" class="graph-node is-optional" data-flow-node="members" data-lenses="all" tabindex="0" aria-label="2. 组合成员，前往运行数据与排障">
+              <rect class="node-bg" x="724" y="316" width="92" height="58" rx="7" />
+              <circle class="num-bg" cx="739" cy="335" r="8.5" />
+              <text class="num-txt" x="739" y="335">2</text>
+              <text class="n-title" x="752" y="339">组合成员</text>
+              <text class="n-sub" x="732" y="360">组合→子服务</text>
+            </a>
+
+            <a href="#runtime" class="graph-node is-optional" data-flow-node="token_items" data-lenses="all" tabindex="0" aria-label="12. 场次明细，前往运行数据与排障">
+              <rect class="node-bg" x="842" y="316" width="92" height="58" rx="7" />
+              <circle class="num-bg" cx="857" cy="335" r="8.5" />
+              <text class="num-txt" x="857" y="335">12</text>
+              <text class="n-title" x="870" y="339">场次明细</text>
+              <text class="n-sub" x="850" y="360">场内每次 use</text>
+            </a>
+          </svg>
+        </div>
+
+        <!-- 移动端纵向关系链（3 条主线 + 可选说明） -->
+        <div class="graph-mobile" aria-label="三条核心关系链">
+          <div class="m-chain">
+            <div class="m-chain-title">① 计费怎么算</div>
+            <div class="m-chain-flow">
+              <span class="m-chip">Service 服务</span><span class="m-arr">→</span>
+              <span class="m-chip">Quota 配额</span><span class="m-arr">→</span>
+              <span class="m-chip">档位额度</span><span class="m-arr">←</span>
+              <span class="m-chip">会员档位</span>
+            </div>
+          </div>
+          <div class="m-chain is-warm">
+            <div class="m-chain-title">② 权益怎么发到人</div>
+            <div class="m-chain-flow">
+              <span class="m-chip">会员档位</span><span class="m-arr">→</span>
+              <span class="m-chip">权益方案</span><span class="m-arr">→</span>
+              <span class="m-chip">用户权益</span><span class="m-arr">→</span>
+              <span class="m-chip">用量</span>
+            </div>
+          </div>
+          <div class="m-chain is-sage">
+            <div class="m-chain-title">③ 后台怎么接入与记账</div>
+            <div class="m-chain-flow">
+              <span class="m-chip">业务系统</span><span class="m-arr">→</span>
+              <span class="m-chip">客户端凭据</span><span class="m-arr">→</span>
+              <span class="m-chip">凭证</span><span class="m-arr">→</span>
+              <span class="m-chip">流水</span><span class="m-arr">→</span>
+              <span class="m-chip">用量</span>
+            </div>
+          </div>
+          <p class="small muted" style="margin: 0;">可选：仅「组合 + 持续」服务会用到 <strong>组合成员 → 场次明细</strong>。</p>
+        </div>
+
+        <div class="flow-inspector" id="flowInspector" role="region" aria-label="当前节点速览" aria-live="polite">
+          <div class="inspector-head">
+            <span class="inspector-title" id="flowTitle">1. Service 服务</span>
+            <span class="inspector-meta" id="flowPhase">规则配置</span>
+            <span class="inspector-dest" id="flowDest">点击节点 → 第 1 节</span>
+          </div>
+          <div class="inspector-grid">
+            <div><strong>定位</strong><span id="flowRole">具体对外功能（如 AI 咨询、AI 药品识别、健康测量）。</span></div>
+            <div><strong>连着谁</strong><span id="flowRelation">指向 1 个 Quota 配额；被「客户端凭据」绑定。</span></div>
+            <div><strong>易混点</strong><span id="flowBoundary">服务本身不存额度数字，数字只在「档位额度」里。</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 第 1 节：计费为什么拆 4 件事 -->
+    <section class="lesson" id="billing" aria-label="计费为什么拆 4 件事">
+      <div class="lesson-head">
+        <span class="lesson-num">第 1 节 · 计费关系</span>
+        <a class="back-to-map" href="#flowchart">← 返回关系图</a>
+      </div>
+      <h2 tabindex="-1">为什么计费要拆成 Service、Quota、会员档位、档位额度？</h2>
+      <p class="lead"><strong>核心原因只有一个：多个功能要共用同一个额度池。</strong>如果直接把数量写在 Service 上，就无法让两个 AI 功能共用每月 50 万 token。</p>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width: 120px;">示例档位</th>
+              <th>共享桶 <span class="mono">demo_ai_tokens</span>（按用量）<br><span class="muted small">← 绑定：AI 咨询 + AI 药品识别</span></th>
+              <th>独立桶 <span class="mono">demo_measure_count</span>（按次）<br><span class="muted small">← 绑定：基础体检</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>星会员</strong></td><td>500,000 / 月（两服务共用）</td><td>4 次 / 月</td></tr>
+            <tr><td><strong>金会员</strong></td><td>2,000,000 / 月（两服务共用）</td><td>16 次 / 月</td></tr>
+            <tr><td><strong>铂金会员</strong></td><td>8,000,000 / 月（两服务共用）</td><td>不限</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="stage" aria-label="共享配额互动演示">
+        <p class="stage-title">点选验证：调用哪个 Service、什么档位，到底扣哪只桶？ <span class="badge-demo">虚构教学示例</span></p>
+        <div class="pill-group" role="group" aria-label="选择演示服务">
+          <button type="button" class="pill-btn" data-demo-svc="ai_chat" aria-pressed="true">AI 健康咨询</button>
+          <button type="button" class="pill-btn" data-demo-svc="ai_med" aria-pressed="false">AI 药品识别</button>
+          <button type="button" class="pill-btn" data-demo-svc="measure" aria-pressed="false">基础体检</button>
+        </div>
+        <div class="pill-group" role="group" aria-label="选择演示档位">
+          <button type="button" class="pill-btn" data-demo-lvl="star" aria-pressed="true">星会员</button>
+          <button type="button" class="pill-btn" data-demo-lvl="gold" aria-pressed="false">金会员</button>
+          <button type="button" class="pill-btn" data-demo-lvl="platinum" aria-pressed="false">铂金会员</button>
+        </div>
+        <div class="explain-line" id="quotaDemoOut" aria-live="polite">
+          调用 <strong>AI 健康咨询</strong>（<span class="mono">demo_ai_chat</span>）→ 扣 <span class="mono">demo_ai_tokens</span>。<strong>星会员</strong> 每月上限 <strong>500,000</strong>，与「AI 药品识别」共用同一池子。
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th style="width: 118px;">状态开关</th><th>取值与效果</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Service 三态</strong></td>
+              <td><strong>已开放</strong>：正常扣费与展示；<strong>即将开放</strong>：仅在含正额度/不限量的套餐预告，调准入会被拒；<strong>隐藏停用</strong>：对外隐藏且拒新单（旧凭证仍可结算/退款）。</td>
+            </tr>
+            <tr>
+              <td><strong>档位两类</strong></td>
+              <td><strong>测试档位</strong>（新建默认）：不进公开会员目录，但<strong>可直接放进私有「权益方案」</strong>；<strong>正式档位</strong>：进入公开会员目录。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted">新建顺序：先建 <strong>Quota → Service → 会员档位 → 档位额度</strong>。创建后 <strong>Quota 的单位与计量方式、档位额度的周期与时区、业务系统的代码</strong> 不可修改；「中文说明」只供人工核对，不参与计算。</p>
+
+      <div class="pager">
+        <a class="pager-btn" href="#flowchart">← 返回关系图</a>
+        <a class="pager-btn primary" href="#entitlements">下一步：权益三兄弟 →</a>
+      </div>
+    </section>
+
+    <!-- 第 2 节：权益三兄弟 -->
+    <section class="lesson" id="entitlements" aria-label="权益三兄弟怎么分">
+      <div class="lesson-head">
+        <span class="lesson-num">第 2 节 · 权益三兄弟</span>
+        <a class="back-to-map" href="#flowchart">← 返回关系图</a>
+      </div>
+      <h2 tabindex="-1">会员档位、权益方案、用户权益，用「办卡」一句话分清</h2>
+      <p class="lead">三者是<strong>「卡种 → 礼包模板 → 用户钱包」</strong>的关系，改前一层的规则不会悄悄篡改已经发到人手里的快照。</p>
+
+      <div class="tri-grid">
+        <div class="tri-card">
+          <div class="tri-kicker">卡种定义</div>
+          <strong>会员档位</strong>
+          <p>定义这张卡叫什么、在「档位额度」里有多少量。本身不绑定任何具体用户。</p>
+        </div>
+        <div class="tri-card">
+          <div class="tri-kicker">新用户开卡礼包模板</div>
+          <strong>权益方案</strong>
+          <p>按顺序打包 1～N 张卡并设「按天 / 永久」。用户首次绑定时发一次；<strong>改或停用方案，不影响已发的老用户。</strong></p>
+        </div>
+        <div class="tri-card is-warm">
+          <div class="tri-kicker">个人钱包里的卡</div>
+          <strong>用户权益</strong>
+          <p>某个人实际持有的有序包列表（可同卡多张叠加）。支持人工增删和上/下移调序，<strong>调序保留原日期和已用量。</strong></p>
+        </div>
+      </div>
+
+      <div class="stage" aria-label="钱包扣费顺序模拟">
+        <p class="stage-title">互动模拟：钱包里排了 2 张卡，扣费怎么选？ <span class="badge-demo">虚构教学示例</span></p>
+        <div class="pill-group" role="group" aria-label="切换多包扣费场景">
+          <button type="button" class="pill-btn is-sage" data-pack-scene="first" aria-pressed="true">场景 A：体验包有效，扣 1 次</button>
+          <button type="button" class="pill-btn is-sage" data-pack-scene="expired" aria-pressed="false">场景 B：体验包已过期，扣 1 次</button>
+          <button type="button" class="pill-btn is-sage" data-pack-scene="split" aria-pressed="false">场景 C：体验包仅剩 1 次，扣 3 次</button>
+        </div>
+        <div class="row-list">
+          <div class="row-item is-active-pack" data-pack="1">
+            <div>
+              <strong>顺序 1 · 7 天体验包（<span class="mono">demo_trial</span>）</strong>
+              <small id="pack1Meta">生效中 · 剩余 10 / 10 次</small>
+            </div>
+            <span class="tag tag-ok" id="pack1Tag">优先扣 1 次</span>
+          </div>
+          <div class="row-item" data-pack="2">
+            <div>
+              <strong>顺序 2 · 永久基础包（<span class="mono">demo_base</span>）</strong>
+              <small id="pack2Meta">生效中 · 剩余 4 / 4 次</small>
+            </div>
+            <span class="tag" id="pack2Tag">暂不动用</span>
+          </div>
+        </div>
+        <p class="explain-line is-sage" id="packExplain" aria-live="polite">
+          从上往下扫描：<strong>顺序 1</strong> 生效且余量充足，本次 1 次全扣体验包，基础包不动。退款会原路退回原包。
+        </p>
+      </div>
+
+      <div class="pager">
+        <a class="pager-btn" href="#billing">← 上一步：计费关系</a>
+        <a class="pager-btn primary" href="#access">下一步：租户与多把凭据钥匙 →</a>
+      </div>
+    </section>
+
+    <!-- 第 3 节：业务系统与客户端凭据 -->
+    <section class="lesson" id="access" aria-label="租户与多把凭据钥匙">
+      <div class="lesson-head">
+        <span class="lesson-num">第 3 节 · 接入与隔离</span>
+        <a class="back-to-map" href="#flowchart">← 返回关系图</a>
+      </div>
+      <h2 tabindex="-1">为什么一个后台有多把客户端凭据？看到 visits 又是怎么回事？</h2>
+
+      <div class="callout">
+        <strong>先查右上角「业务系统」下拉框：</strong>
+        本平台按租户完全隔离。如果一进来只看到 <span class="mono">visit</span> / <span class="mono">visits</span>、0 个客户端、只有一两条记录，通常是停在了部署验证留下的合成租户上——切回正式业务系统即可看到完整数据。全租户共用同一个「<strong>用户 ID 定义</strong>」，中途换 ID 体系会被算作另一个新用户。
+      </div>
+
+      <p><strong>为什么不是 1 个后端只拿 1 把总钥匙？</strong> 为了最小权限：服务调用钥匙<strong>1 把锁死 1 个 Service</strong>（例如咨询、拍药、测量各持 1 把），防止某个模块密钥泄露后越权动用其他服务；另外 3 类管理操作也不绑服务，各自独立签发。</p>
+
+      <div class="stage" aria-label="客户端六种角色对照">
+        <p class="stage-title">点选查看 6 种客户端凭据角色</p>
+        <div class="pill-group" role="group" aria-label="选择客户端角色">
+          <button type="button" class="pill-btn is-warm" data-role="consumer" aria-pressed="true">consumer · 准入+执行</button>
+          <button type="button" class="pill-btn is-warm" data-role="issuer" aria-pressed="false">issuer · 准入方</button>
+          <button type="button" class="pill-btn is-warm" data-role="provider" aria-pressed="false">provider · 执行方</button>
+          <button type="button" class="pill-btn is-warm" data-role="membership" aria-pressed="false">membership · 会员同步</button>
+          <button type="button" class="pill-btn is-warm" data-role="default_catalog" aria-pressed="false">default_catalog · 目录只读</button>
+          <button type="button" class="pill-btn is-warm" data-role="default_init" aria-pressed="false">default_init · 初始化发放</button>
+        </div>
+        <div class="explain-line is-warm" id="roleOut" aria-live="polite">
+          <strong>consumer（绑 1 个 Service）：</strong>同一个后台既准入扣费又结算时使用（最常见）。只能调绑定的那 1 个服务，不能碰会员名单或其他服务。
+        </div>
+      </div>
+      <p class="small muted">明文密钥仅在签发 / 轮换下载的 Markdown 文件里出现一次，服务端只存哈希；轮换后旧钥匙立即失效。</p>
+
+      <div class="pager">
+        <a class="pager-btn" href="#entitlements">← 上一步：权益三兄弟</a>
+        <a class="pager-btn primary" href="#runtime">下一步：运行数据与排障 →</a>
+      </div>
+    </section>
+
+    <!-- 第 4 节：运行数据与菜单速查 -->
+    <section class="lesson" id="runtime" aria-label="运行数据与排障">
+      <div class="lesson-head">
+        <span class="lesson-num">第 4 节 · 运行数据与速查</span>
+        <a class="back-to-map" href="#flowchart">← 返回关系图</a>
+      </div>
+      <h2 tabindex="-1">运行数据四张表怎么对照查？</h2>
+      <p class="lead">全部<strong>只读</strong>。日常排错最常用的操作：打开「用量」搜用户 ID，顶部会出现该用户此刻的实时余额汇总卡。</p>
+
+      <div class="stage" aria-label="三种调用模式与落表对照">
+        <p class="stage-title">切换调用模式，看接口顺序和会写入哪张表</p>
+        <div class="pill-group" role="group" aria-label="选择调用模式">
+          <button type="button" class="pill-btn is-sage" data-call-mode="instant" aria-pressed="true">即时按次</button>
+          <button type="button" class="pill-btn is-sage" data-call-mode="reported" aria-pressed="false">按用量后结算</button>
+          <button type="button" class="pill-btn is-sage" data-call-mode="durable" aria-pressed="false">持续场次（可选）</button>
+        </div>
+        <div class="mode-seq" id="modeSeq">
+          <span class="seq-chip">POST /v1/redeem</span>
+          <span class="seq-arrow">→</span>
+          <span class="seq-chip">准入 + 扣 1 次 + 结算</span>
+        </div>
+        <div class="table-wrap" style="margin-bottom: 0;">
+          <table class="data-table">
+            <thead>
+              <tr><th style="width: 100px;">表 / 菜单</th><th>记录什么</th><th style="width: 96px;">是否写入</th></tr>
+            </thead>
+            <tbody id="modeTableBody">
+              <tr class="is-hit"><td><strong>凭证</strong></td><td>本次请求工单与 <span class="mono">request_key</span> 防重状态（直接已结算）。</td><td><span class="tag tag-ok">写入 1 条</span></td></tr>
+              <tr class="is-hit"><td><strong>流水</strong></td><td>不可变账本：追加扣减（<span class="mono">consume</span>）或退还（<span class="mono">refund</span>）。</td><td><span class="tag tag-ok">写入 1 条</span></td></tr>
+              <tr class="is-hit"><td><strong>用量</strong></td><td>该用户当前周期对该配额的已用总数与消耗百分比。</td><td><span class="tag tag-ok">累加 +1</span></td></tr>
+              <tr><td><strong>场次明细</strong></td><td>持续场次的子服务资格快照与每次 <span class="mono">use</span> 记录。</td><td><span class="tag">不写入</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <h3>三条高频排障</h3>
+      <div class="issue-list">
+        <details class="issue" open>
+          <summary>1. 只看到 visit / visits 或客户端为 0</summary>
+          <div class="issue-body">
+            <div><strong>原因</strong>顶栏「业务系统」下拉框停在了历史验证租户。</div>
+            <div><strong>处理</strong>切换回正式业务系统（如 <span class="mono">shukang-zhiyi</span>）。</div>
+          </div>
+        </details>
+        <details class="issue">
+          <summary>2. 「组合成员」和「场次明细」是空的</summary>
+          <div class="issue-body">
+            <div><strong>原因</strong>这两项只服务于「组合 + 持续」模式。</div>
+            <div><strong>处理</strong>全部服务都是「原子 + 即时」时为空完全正常。</div>
+          </div>
+        </details>
+        <details class="issue">
+          <summary>3. 接口报 service_disabled / no_level / quota_exhausted</summary>
+          <div class="issue-body">
+            <div><strong>顺序排查</strong>① Service 状态 → ② 用户权益有效期 → ③ 用量搜用户 ID。</div>
+            <div><strong>补充</strong>同时核对调用方传的 <span class="mono">subject_id</span> 是否符合业务系统 ID 定义。</div>
+          </div>
+        </details>
+      </div>
+
+      <h3 id="menu-index">十三个菜单一句话速查</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th style="width: 100px;">分组</th><th style="width: 130px;">菜单</th><th>一句话作用</th><th style="width: 72px;">章节</th></tr>
+          </thead>
+          <tbody>
+            <tr><td rowspan="6"><strong>规则配置</strong></td><td>Service 服务</td><td>定义对外功能并绑 1 个 Quota，管三态开关</td><td><a href="#billing">第 1 节</a></td></tr>
+            <tr><td>组合成员</td><td>（可选）定义组合服务里含哪些子服务</td><td><a href="#runtime">第 4 节</a></td></tr>
+            <tr><td>Quota 配额</td><td>建计数桶（单位与计量方式），不含数字</td><td><a href="#billing">第 1 节</a></td></tr>
+            <tr><td>会员档位</td><td>定义卡种身份及是否进入公开目录</td><td><a href="#entitlements">第 2 节</a></td></tr>
+            <tr><td>档位额度</td><td>填「档位 × 配额」的具体限额与周期</td><td><a href="#billing">第 1 节</a></td></tr>
+            <tr><td>权益方案</td><td>新用户首次绑定发放的有序礼包模板</td><td><a href="#entitlements">第 2 节</a></td></tr>
+            <tr><td rowspan="3"><strong>用户与接入</strong></td><td>业务系统</td><td>租户隔离与统一的用户 ID 定义</td><td><a href="#access">第 3 节</a></td></tr>
+            <tr><td>用户权益</td><td>查看/编辑某用户钱包里的有序包与扣费顺序</td><td><a href="#entitlements">第 2 节</a></td></tr>
+            <tr><td>客户端凭据</td><td>签发/轮换/删除服务端 Bearer 钥匙与角色</td><td><a href="#access">第 3 节</a></td></tr>
+            <tr><td rowspan="4"><strong>运行数据</strong></td><td>用量</td><td>周期汇总与消耗百分比（可搜用户 ID 看余额）</td><td><a href="#runtime">第 4 节</a></td></tr>
+            <tr><td>凭证</td><td>每次请求的工单状态与防重键</td><td><a href="#runtime">第 4 节</a></td></tr>
+            <tr><td>场次明细</td><td>（可选）持续场次开场快照与子项 use 记录</td><td><a href="#runtime">第 4 节</a></td></tr>
+            <tr><td>流水</td><td>不可变的扣减 / 退还追加账本</td><td><a href="#runtime">第 4 节</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pager">
+        <a class="pager-btn" href="#access">← 上一步：租户与多把凭据钥匙</a>
+        <a class="pager-btn primary" href="#flowchart">回到关系图 ↺</a>
+      </div>
+    </section>
+
+    <p class="doc-end">TekesQuotaKit · 配额管理说明（离线单文件版）· 文中示例均为虚构教学数据，不含真实用户 ID 或密钥。</p>
+  </main>
+</div>
+
+<script>
+(function () {
+  var toc = document.getElementById('toc');
+  var toggle = document.getElementById('tocToggle');
+  var backdrop = document.getElementById('backdrop');
+  var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc-link[data-toc]'));
+  var printBtn = document.getElementById('printBtn');
+  var foldables = Array.prototype.slice.call(document.querySelectorAll('details'));
+
+  function closeToc() {
+    if (toc) toc.classList.remove('is-open');
+    if (backdrop) { backdrop.classList.remove('is-open'); backdrop.hidden = true; }
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  }
+  function openToc() {
+    if (toc) toc.classList.add('is-open');
+    if (backdrop) { backdrop.hidden = false; backdrop.classList.add('is-open'); }
+    if (toggle) toggle.setAttribute('aria-expanded', 'true');
+  }
+  if (toggle) toggle.addEventListener('click', function () {
+    if (toc && toc.classList.contains('is-open')) closeToc(); else openToc();
+  });
+  if (backdrop) backdrop.addEventListener('click', closeToc);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && toc && toc.classList.contains('is-open')) closeToc();
+  });
+
+  function setActive(id) {
+    tocLinks.forEach(function (link) {
+      var match = link.getAttribute('data-toc') === id;
+      link.classList.toggle('is-active', match);
+      if (match) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
+    });
+  }
+
+  Array.prototype.slice.call(document.querySelectorAll('a[href^="#"]')).forEach(function (a) {
+    a.addEventListener('click', function () {
+      var targetId = a.getAttribute('href').slice(1);
+      var target = document.getElementById(targetId);
+      if (target) {
+        if (target.tagName.toLowerCase() === 'details') target.open = true;
+        var sec = target.closest('section[id]') || target;
+        if (sec && sec.id) setActive(sec.id);
+        var focusTarget = target.matches('h1, h2, h3, summary') ? target : target.querySelector('h1, h2, h3');
+        if (focusTarget) {
+          focusTarget.setAttribute('tabindex', '-1');
+          window.setTimeout(function () { focusTarget.focus({ preventScroll: true }); }, 60);
+        }
+      }
+      if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) closeToc();
+    });
+  });
+
+  // 13 个节点信息（聚焦定位 / 连着谁 / 易混点）
+  var flowNodes = [
+    { key: 'services', index: 1, label: 'Service 服务', phase: '规则配置', role: '具体对外功能（如 AI 咨询、AI 药品识别、健康测量）。', relation: '指向 1 个 Quota 配额；被「客户端凭据」绑定。', boundary: '服务本身不存额度数字，数字只在「档位额度」里。', related: ['quotas', 'clients'], edges: ['e-svc-quota', 'e-client-svc'], target: '第 1 节' },
+    { key: 'quotas', index: 3, label: 'Quota 配额', phase: '规则配置', role: '空计数桶：只定单位和按次/按用量。', relation: '接住一个或多个 Service，再与「会员档位」在「档位额度」里相遇。', boundary: '不含具体数量；创建后单位与计量方式不可改。', related: ['services', 'limits'], edges: ['e-svc-quota', 'e-quota-limit'], target: '第 1 节' },
+    { key: 'limits', index: 5, label: '档位额度', phase: '规则配置', role: '把「会员档位 × Quota 配额」填上有限/不限数量和周期。', relation: '左侧接 Quota（定计什么），右侧接会员档位（定给多少）。', boundary: '周期和时区创建后不可改；0 或未配即不包含该服务。', related: ['quotas', 'levels'], edges: ['e-quota-limit', 'e-level-limit'], target: '第 1 节' },
+    { key: 'levels', index: 4, label: '会员档位', phase: '规则配置', role: '卡种身份（如星/金/铂金会员，或内部测试档位）。', relation: '决定「档位额度」，也可打包进「权益方案」或直发「用户权益」。', boundary: '新建默认测试档位不进公开目录，但可加入私有权益方案。', related: ['limits', 'default_plans', 'assignments'], edges: ['e-level-limit', 'e-level-plan', 'e-level-assign'], target: '第 2 节' },
+    { key: 'default_plans', index: 6, label: '权益方案', phase: '规则配置', role: '新用户首次绑定时一次性发放的有序礼包模板。', relation: '从「会员档位」挑卡并设天数/永久，首次发放写入「用户权益」。', boundary: '修改或停用方案，不影响已经发到老用户手里的包。', related: ['levels', 'assignments'], edges: ['e-level-plan', 'e-plan-assign'], target: '第 2 节' },
+    { key: 'clients', index: 9, label: '客户端凭据', phase: '用户与接入', role: '供业务后端调用的 Bearer 钥匙与角色绑定。', relation: '归属「业务系统」，服务钥匙 1 把绑 1 个 Service，调用生成「凭证」。', boundary: '1 个后端常有多把钥匙（最小权限）；明文仅下载时出现一次。', related: ['business', 'services', 'tokens'], edges: ['e-biz-client', 'e-client-svc', 'e-client-token'], target: '第 3 节' },
+    { key: 'business', index: 7, label: '业务系统', phase: '用户与接入', role: '租户隔离边界 + 统一的「用户 ID 定义」。', relation: '下辖该租户所有的客户端凭据与用户权益。', boundary: '看到 visit/visits 请先检查顶栏下拉框是不是停在验证租户。', related: ['clients', 'assignments'], edges: ['e-biz-client', 'e-biz-assign'], target: '第 3 节' },
+    { key: 'assignments', index: 8, label: '用户权益', phase: '用户与接入', role: '具体用户钱包里持有的有序权益包列表。', relation: '接收「权益方案」首次发放或「会员档位」直发，按顺序累计「用量」。', boundary: '可同档位多份叠加并手动调序；调序保留原日期与已用量。', related: ['business', 'default_plans', 'levels', 'usage'], edges: ['e-biz-assign', 'e-plan-assign', 'e-level-assign', 'e-assign-usage'], target: '第 2 节' },
+    { key: 'tokens', index: 11, label: '凭证', phase: '运行数据（只读）', role: '单次请求的工单记录（含 request_key 防重）。', relation: '由「客户端凭据」发起调用产生，结算后写入「流水」。', boundary: '已结算仅代表配额账务完成，不代表业务副作用已重复执行。', related: ['clients', 'ledger'], edges: ['e-client-token', 'e-token-ledger'], target: '第 4 节' },
+    { key: 'ledger', index: 13, label: '流水', phase: '运行数据（只读）', role: '只追加不删改的扣减（consume）/ 退还（refund）账本。', relation: '源自「凭证」，汇总到「用量」。', boundary: '核对多扣、退款和人工对账以此表为准。', related: ['tokens', 'usage'], edges: ['e-token-ledger', 'e-ledger-usage'], target: '第 4 节' },
+    { key: 'usage', index: 10, label: '用量', phase: '运行数据（只读）', role: '周期累计已用数与消耗百分比汇总。', relation: '承接「流水」汇总与「用户权益」包归属。', boundary: '搜用户 ID 可看顶部实时余额汇总卡；不限额不算百分比。', related: ['ledger', 'assignments'], edges: ['e-ledger-usage', 'e-assign-usage'], target: '第 4 节' },
+    { key: 'members', index: 2, label: '组合成员', phase: '可选 · 组合+持续', role: '定义组合 Service 里包含哪些子 Service 及每场上限。', relation: '开场时快照进「场次明细」。', boundary: '纯原子 + 即时服务时此表为空，属正常现象。', related: ['token_items'], edges: ['e-member-item'], target: '第 4 节' },
+    { key: 'token_items', index: 12, label: '场次明细', phase: '可选 · 组合+持续', role: '记录持续凭证的子项快照与每次 use 调用。', relation: '规则快照自「组合成员」。', boundary: '仅 durable 持续场次产生记录，平常为空属正常。', related: ['members'], edges: ['e-member-item'], target: '第 4 节' }
+  ];
+
+  var nodeMap = {};
+  flowNodes.forEach(function (n) { nodeMap[n.key] = n; });
+
+  var svgNodes = Array.prototype.slice.call(document.querySelectorAll('svg [data-flow-node]'));
+  var svgEdges = Array.prototype.slice.call(document.querySelectorAll('svg .graph-edge'));
+  var lensBtns = Array.prototype.slice.call(document.querySelectorAll('[data-lens-btn]'));
+  var currentLens = 'all';
+
+  var flowTitle = document.getElementById('flowTitle');
+  var flowPhase = document.getElementById('flowPhase');
+  var flowDest = document.getElementById('flowDest');
+  var flowRole = document.getElementById('flowRole');
+  var flowRelation = document.getElementById('flowRelation');
+  var flowBoundary = document.getElementById('flowBoundary');
+
+  function hasLens(el, lens) {
+    if (lens === 'all') return true;
+    var list = (el.getAttribute('data-lenses') || '').split(/\s+/);
+    return list.indexOf(lens) >= 0;
+  }
+
+  function applyLens(lens) {
+    currentLens = lens;
+    lensBtns.forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.getAttribute('data-lens-btn') === lens));
+    });
+    svgNodes.forEach(function (el) {
+      el.classList.remove('is-selected', 'is-related');
+      el.classList.toggle('is-dimmed', !hasLens(el, lens));
+    });
+    svgEdges.forEach(function (el) {
+      el.classList.remove('is-lit');
+      el.classList.toggle('is-dimmed', !hasLens(el, lens));
+    });
+  }
+
+  function focusNode(key, moveFocus) {
+    var node = nodeMap[key];
+    if (!node) return;
+    svgNodes.forEach(function (el) {
+      var k = el.getAttribute('data-flow-node');
+      var isSel = k === key;
+      var isRel = !isSel && node.related.indexOf(k) >= 0;
+      el.classList.toggle('is-selected', isSel);
+      el.classList.toggle('is-related', isRel);
+      el.classList.toggle('is-dimmed', !isSel && !isRel);
+      if (isSel && moveFocus && typeof el.focus === 'function') el.focus();
+    });
+    svgEdges.forEach(function (el) {
+      var lit = node.edges.indexOf(el.id) >= 0;
+      el.classList.toggle('is-lit', lit);
+      el.classList.toggle('is-dimmed', !lit);
+    });
+    if (flowTitle) flowTitle.textContent = node.index + '. ' + node.label;
+    if (flowPhase) flowPhase.textContent = node.phase;
+    if (flowDest) flowDest.textContent = '点击节点 → ' + node.target;
+    if (flowRole) flowRole.textContent = node.role;
+    if (flowRelation) flowRelation.textContent = node.relation;
+    if (flowBoundary) flowBoundary.textContent = node.boundary;
+  }
+
+  lensBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var lens = btn.getAttribute('data-lens-btn');
+      applyLens(lens);
+      var firstKey = lens === 'billing' ? 'services' : lens === 'grant' ? 'levels' : lens === 'runtime' ? 'business' : 'services';
+      var node = nodeMap[firstKey];
+      if (node) {
+        if (flowTitle) flowTitle.textContent = node.index + '. ' + node.label;
+        if (flowPhase) flowPhase.textContent = node.phase;
+        if (flowDest) flowDest.textContent = '点击节点 → ' + node.target;
+        if (flowRole) flowRole.textContent = node.role;
+        if (flowRelation) flowRelation.textContent = node.relation;
+        if (flowBoundary) flowBoundary.textContent = node.boundary;
+      }
+    });
+  });
+
+  var graphWrap = document.querySelector('.graph-svg-wrap');
+  if (graphWrap) {
+    graphWrap.addEventListener('mouseleave', function () { applyLens(currentLens); });
+  }
+
+  svgNodes.forEach(function (el) {
+    var key = el.getAttribute('data-flow-node');
+    el.addEventListener('mouseenter', function () { focusNode(key, false); });
+    el.addEventListener('focus', function () { focusNode(key, false); });
+    el.addEventListener('keydown', function (e) {
+      var idx = -1;
+      for (var i = 0; i < flowNodes.length; i++) {
+        if (flowNodes[i].key === key) { idx = i; break; }
+      }
+      if (idx < 0) return;
+      var next = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % flowNodes.length;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + flowNodes.length) % flowNodes.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = flowNodes.length - 1;
+      if (next >= 0) {
+        e.preventDefault();
+        focusNode(flowNodes[next].key, true);
+      }
+    });
+  });
+
+  // 互动 1：共享配额演示
+  var demoSvc = 'ai_chat', demoLvl = 'star';
+  var svcInfo = {
+    ai_chat: { name: 'AI 健康咨询', code: 'demo_ai_chat', quota: 'demo_ai_tokens', shared: '与「AI 药品识别」共用同一池子' },
+    ai_med: { name: 'AI 药品识别', code: 'demo_ai_med', quota: 'demo_ai_tokens', shared: '与「AI 健康咨询」共用同一池子' },
+    measure: { name: '基础体检', code: 'demo_measure', quota: 'demo_measure_count', shared: '独立计数桶，不动 AI 配额' }
+  };
+  var lvlInfo = {
+    star: { name: '星会员', ai: '每月上限 500,000', measure: '每月上限 4 次' },
+    gold: { name: '金会员', ai: '每月上限 2,000,000', measure: '每月上限 16 次' },
+    platinum: { name: '铂金会员', ai: '每月上限 8,000,000', measure: '每月不限次数' }
+  };
+  var quotaDemoOut = document.getElementById('quotaDemoOut');
+  function renderQuotaDemo() {
+    if (!quotaDemoOut) return;
+    var s = svcInfo[demoSvc], l = lvlInfo[demoLvl];
+    var cap = demoSvc === 'measure' ? l.measure : l.ai;
+    quotaDemoOut.textContent = '';
+    [
+      '调用 ', ['strong', s.name], '（', ['mono', s.code], '）→ 扣 ', ['mono', s.quota],
+      '。', ['strong', l.name], ' ', ['strong', cap], '，' + s.shared + '。'
+    ].forEach(function (p) {
+      if (typeof p === 'string') quotaDemoOut.appendChild(document.createTextNode(p));
+      else {
+        var el = document.createElement(p[0] === 'strong' ? 'strong' : 'span');
+        if (p[0] === 'mono') el.className = 'mono';
+        el.textContent = p[1];
+        quotaDemoOut.appendChild(el);
+      }
+    });
+  }
+  Array.prototype.slice.call(document.querySelectorAll('[data-demo-svc]')).forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      demoSvc = btn.getAttribute('data-demo-svc');
+      document.querySelectorAll('[data-demo-svc]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+      renderQuotaDemo();
+    });
+  });
+  Array.prototype.slice.call(document.querySelectorAll('[data-demo-lvl]')).forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      demoLvl = btn.getAttribute('data-demo-lvl');
+      document.querySelectorAll('[data-demo-lvl]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+      renderQuotaDemo();
+    });
+  });
+
+  // 互动 2：钱包扣费顺序模拟
+  var packScenes = {
+    first: {
+      p1Class: 'row-item is-active-pack', p1Meta: '生效中 · 剩余 10 / 10 次', p1Tag: 'tag tag-ok', p1TagText: '优先扣 1 次',
+      p2Class: 'row-item', p2Meta: '生效中 · 剩余 4 / 4 次', p2Tag: 'tag', p2TagText: '暂不动用',
+      text: '从上往下扫描：顺序 1 生效且余量充足，本次 1 次全扣体验包，基础包不动。退款会原路退回原包。'
+    },
+    expired: {
+      p1Class: 'row-item is-skipped-pack', p1Meta: '已过期（自动跳过）', p1Tag: 'tag', p1TagText: '已跳过',
+      p2Class: 'row-item is-active-pack', p2Meta: '生效中 · 剩余 4 / 4 次', p2Tag: 'tag tag-ok', p2TagText: '顺延扣 1 次',
+      text: '顺序 1 已过期，系统自动跳过不报错，继续从顺序 2 的永久基础包扣减 1 次（剩 3 / 4 次）。'
+    },
+    split: {
+      p1Class: 'row-item is-partial-pack', p1Meta: '生效中 · 仅剩 1 / 10 次', p1Tag: 'tag tag-warm', p1TagText: '先扣完 1 次',
+      p2Class: 'row-item is-active-pack', p2Meta: '生效中 · 剩余 4 / 4 次', p2Tag: 'tag tag-ok', p2TagText: '再补扣 2 次',
+      text: '单笔申请 3 次会原子拆分：顺序 1 扣完剩的 1 次，再从顺序 2 补扣 2 次。若合计仍不足 3 次则整笔回滚拒单。'
+    }
+  };
+  Array.prototype.slice.call(document.querySelectorAll('[data-pack-scene]')).forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var s = packScenes[btn.getAttribute('data-pack-scene')];
+      if (!s) return;
+      document.querySelectorAll('[data-pack-scene]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+      var p1 = document.querySelector('[data-pack="1"]'), p2 = document.querySelector('[data-pack="2"]');
+      if (p1) p1.className = s.p1Class;
+      if (p2) p2.className = s.p2Class;
+      document.getElementById('pack1Meta').textContent = s.p1Meta;
+      document.getElementById('pack2Meta').textContent = s.p2Meta;
+      var t1 = document.getElementById('pack1Tag'), t2 = document.getElementById('pack2Tag');
+      t1.className = s.p1Tag; t1.textContent = s.p1TagText;
+      t2.className = s.p2Tag; t2.textContent = s.p2TagText;
+      document.getElementById('packExplain').textContent = s.text;
+    });
+  });
+
+  // 互动 3：6 种客户端角色
+  var roleMap = {
+    consumer: ['consumer（绑 1 个 Service）：', '同一个后台既准入扣费又结算时使用（最常见）。只能调绑定的那 1 个服务，不能碰会员名单或其他服务。'],
+    issuer: ['issuer（绑 1 个 Service）：', '准入和执行分属两台后台时，准入端配成 issuer，只能申请准入或查余额。'],
+    provider: ['provider（绑 1 个 Service）：', '配合 issuer 使用，执行端负责结算真实用量（settle）、子项 use 或结束场次。'],
+    membership: ['membership（不绑 Service）：', '仅用于查询/同步会员等级及读取实时会员目录，不能调业务服务扣费。'],
+    default_catalog: ['default_catalog（不绑 Service）：', '只读获取本租户的「权益方案」列表（含已停用），供运营配置下拉选择，不能发放。'],
+    default_init: ['default_init（不绑 Service）：', '专用于新用户首次绑定时执行「权益方案」一次性发放；不能读目录也不能扣费。']
+  };
+  var roleOut = document.getElementById('roleOut');
+  Array.prototype.slice.call(document.querySelectorAll('[data-role]')).forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var info = roleMap[btn.getAttribute('data-role')];
+      if (!info || !roleOut) return;
+      document.querySelectorAll('[data-role]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+      roleOut.textContent = '';
+      var st = document.createElement('strong'); st.textContent = info[0];
+      roleOut.appendChild(st);
+      roleOut.appendChild(document.createTextNode(info[1]));
+    });
+  });
+
+  // 互动 4：3 种调用模式与落表对照
+  var callModes = {
+    instant: {
+      seq: ['POST /v1/redeem', '准入 + 扣 1 次 + 结算'],
+      rows: [
+        ['凭证', '本次请求工单与 request_key 防重状态（直接已结算）。', '写入 1 条', true],
+        ['流水', '不可变账本：追加扣减（consume）或退还（refund）。', '写入 1 条', true],
+        ['用量', '该用户当前周期对该配额的已用总数与消耗百分比。', '累加 +1', true],
+        ['场次明细', '持续场次的子服务资格快照与每次 use 记录。', '不写入', false]
+      ]
+    },
+    reported: {
+      seq: ['POST /v1/token（准入）', '调模型 / 外部服务', 'POST /v1/token/settle（按实际用量结算）'],
+      rows: [
+        ['凭证', '准入时为 admitted，结算后更新为 settled 并记消耗量。', '写入并更新', true],
+        ['流水', '结算成功时追加 consume 扣减记录（如 token）。', '结算写入', true],
+        ['用量', '结算时按实际 consumed_units 累加本周期已用量。', '结算累加', true],
+        ['场次明细', '持续场次的子服务资格快照与每次 use 记录。', '不写入', false]
+      ]
+    },
+    durable: {
+      seq: ['POST /v1/redeem（开场扣 1 次）', '多次 POST /v1/use（不扣费）', 'POST /v1/stop（关场）'],
+      rows: [
+        ['凭证', '记录场次状态（进行中 / 已结束 / 已过期）和到期时间。', '写入并更新', true],
+        ['流水', '开场扣减写 consume；未发生 use 且显式退款才写 refund。', '写入 1 条', true],
+        ['用量', '开场时扣父服务配额；场内 use 不再累加。', '开场累加', true],
+        ['场次明细', '序号 0 存子项资格快照，每次 use 追加一条记录。', '写入多条', true]
+      ]
+    }
+  };
+  var modeSeq = document.getElementById('modeSeq'), modeTableBody = document.getElementById('modeTableBody');
+  Array.prototype.slice.call(document.querySelectorAll('[data-call-mode]')).forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var m = callModes[btn.getAttribute('data-call-mode')];
+      if (!m) return;
+      document.querySelectorAll('[data-call-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+      if (modeSeq) {
+        modeSeq.textContent = '';
+        m.seq.forEach(function (s, i) {
+          if (i > 0) {
+            var arr = document.createElement('span'); arr.className = 'seq-arrow'; arr.textContent = '→'; modeSeq.appendChild(arr);
+          }
+          var chip = document.createElement('span'); chip.className = 'seq-chip'; chip.textContent = s; modeSeq.appendChild(chip);
+        });
+      }
+      if (modeTableBody) {
+        modeTableBody.textContent = '';
+        m.rows.forEach(function (r) {
+          var tr = document.createElement('tr');
+          if (r[3]) tr.className = 'is-hit';
+          var td1 = document.createElement('td'), st = document.createElement('strong');
+          st.textContent = r[0]; td1.appendChild(st);
+          var td2 = document.createElement('td'); td2.textContent = r[1];
+          var td3 = document.createElement('td'), tag = document.createElement('span');
+          tag.className = r[3] ? 'tag tag-ok' : 'tag'; tag.textContent = r[2];
+          td3.appendChild(tag);
+          tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+          modeTableBody.appendChild(tr);
+        });
+      }
+    });
+  });
+
+  // 滚动联动目录
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section.flowchart-home[id], section.lesson[id]'));
+  if ('IntersectionObserver' in window && sections.length) {
+    var visible = new Map();
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) visible.set(entry.target.id, true);
+        else visible.delete(entry.target.id);
+      });
+      var chosen = '';
+      sections.some(function (sec) {
+        if (visible.has(sec.id)) { chosen = sec.id; return true; }
+        return false;
+      });
+      if (chosen) setActive(chosen);
+    }, { rootMargin: '-12% 0px -65% 0px' });
+    sections.forEach(function (sec) { observer.observe(sec); });
+  }
+
+  window.addEventListener('beforeprint', function () { foldables.forEach(function (d) { d.open = true; }); });
+  if (printBtn) printBtn.addEventListener('click', function () { foldables.forEach(function (d) { d.open = true; }); window.print(); });
+
+  var initId = (window.location.hash || '#flowchart').slice(1);
+  var initEl = document.getElementById(initId);
+  if (initEl) {
+    if (initEl.tagName.toLowerCase() === 'details') initEl.open = true;
+    var initSec = initEl.closest('section[id]') || initEl;
+    setActive(initSec.id || 'flowchart');
+  } else setActive('flowchart');
+  applyLens('all');
+})();
+</script>
+</body>
+</html>
