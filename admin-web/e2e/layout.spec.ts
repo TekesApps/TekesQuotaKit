@@ -841,9 +841,8 @@ test('operations manual renders interactive diagram, chapters, offline download,
   await expect(frame.locator('#e-svc-quota')).not.toHaveClass(/is-dimmed/);
   await expect(frame.locator('#e-token-ledger')).toHaveClass(/is-dimmed/);
 
-  const scratchDir = '/Users/frankqin/.gemini/antigravity/brain/e6f1c737-6393-483a-a259-384abb7835b7/scratch';
   await page.waitForTimeout(260);
-  await page.screenshot({ path: `${scratchDir}/manual-v2-desktop-lens.png` });
+  await page.screenshot({ path: 'test-results/manual-desktop-lens.png' });
 
   await frame.getByRole('button', { name: '② 权益怎么发到人', exact: true }).click();
   await expect(frame.locator('svg [data-flow-node="default_plans"]')).not.toHaveClass(/is-dimmed/);
@@ -884,7 +883,7 @@ test('operations manual renders interactive diagram, chapters, offline download,
   await page.mouse.move(0, 0);
   await frame.getByRole('button', { name: '看全貌', exact: true }).click();
   await page.waitForTimeout(260);
-  await page.screenshot({ path: `${scratchDir}/manual-v2-desktop-graph.png` });
+  await page.screenshot({ path: 'test-results/manual-desktop-graph.png' });
 
   // Interactive demos across the 4 concise sections
   await frame.getByRole('button', { name: 'AI 药品识别', exact: true }).click();
@@ -904,7 +903,7 @@ test('operations manual renders interactive diagram, chapters, offline download,
 
   await frame.locator('#entitlements').evaluate(el => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
   await expect(frame.locator('.toc-link[data-toc="entitlements"]')).toHaveClass(/is-active/);
-  await page.screenshot({ path: `${scratchDir}/manual-v2-desktop-sections.png` });
+  await page.screenshot({ path: 'test-results/manual-desktop-sections.png' });
 
   // Offline download returns standalone valid HTML
   const dlPromise = page.waitForEvent('download');
@@ -923,7 +922,7 @@ test('operations manual renders interactive diagram, chapters, offline download,
   const overflow = await frame.locator('html').evaluate(el => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   await page.waitForTimeout(260);
-  await page.screenshot({ path: `${scratchDir}/manual-v2-mobile.png` });
+  await page.screenshot({ path: 'test-results/manual-mobile.png' });
   await frame.locator('#tocToggle').click();
   await expect(frame.locator('#toc')).toHaveClass(/is-open/);
   await page.waitForTimeout(250);
