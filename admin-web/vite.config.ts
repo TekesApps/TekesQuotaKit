@@ -21,5 +21,5 @@ export default defineConfig({
       return hostType === 'html' ? `admin/${filename}` : { relative: true };
     },
   },
-  server: { port: 5173, strictPort: true, proxy: { '/v1': 'http://127.0.0.1:9460' } },
+  server: { port: 5173, strictPort: true, proxy: { '/v1': 'http://127.0.0.1:9460', '/admin/manual': 'http://127.0.0.1:9460' } },
 });
